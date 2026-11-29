@@ -121,7 +121,8 @@
           <b>A / S</b><span>Swap a hand's gun with its spare (X / Y)</span>
           <b>Space</b><span>Team bomb in co-op (RB)</span>
           <b>Backspace</b><span>In the store: undo your last purchase (LB)</span>
-          <b>1 or Enter</b><span>Pause, menus, back (START)</span>
+          <b>Enter</b><span>OK: pick in menus, on the map and title</span>
+          <b>1</b><span>Pause, menus, back (START)</span>
           <b>2</b><span>World list on the map; skip a bonus run (BACK)</span>
           <b>M / N</b><span>Sound / music on or off</span>
           <b>F</b><span>Fullscreen</span>
@@ -221,11 +222,11 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const W = 800, H = 480;
-  const B = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, FIRE: 16, ALT: 32, START: 64, ALT_PREV: 128, FIRE2: 256, PAUSE: 512, WORLDS: 1024, BOMB: 2048, UNDO: 4096 };
+  const B = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, FIRE: 16, ALT: 32, START: 64, ALT_PREV: 128, FIRE2: 256, PAUSE: 512, WORLDS: 1024, BOMB: 2048, UNDO: 4096, OK: 8192 };
   const KEYMAP = {
     ArrowLeft: B.LEFT, ArrowRight: B.RIGHT, ArrowUp: B.UP, ArrowDown: B.DOWN,
     KeyZ: B.FIRE, KeyX: B.FIRE2, KeyA: B.ALT, KeyS: B.ALT_PREV,
-    Digit1: B.START, Enter: B.START, Space: B.BOMB, Digit2: B.WORLDS, Escape: B.PAUSE, KeyP: B.PAUSE, Backspace: B.UNDO,
+    Digit1: B.START, Enter: B.OK, NumpadEnter: B.OK, Space: B.BOMB, Digit2: B.WORLDS, Escape: B.PAUSE, KeyP: B.PAUSE, Backspace: B.UNDO,
   };
   // A standard-layout controller: buttons, then the D-pad (12-15).
   const PADMAP = [[0, B.FIRE], [1, B.FIRE2], [2, B.ALT], [3, B.ALT_PREV], [4, B.UNDO], [5, B.BOMB], [8, B.WORLDS], [9, B.START], [12, B.UP], [13, B.DOWN], [14, B.LEFT], [15, B.RIGHT]];
