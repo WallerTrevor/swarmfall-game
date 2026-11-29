@@ -1,0 +1,1068 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="SWARMFALL: a four-player arcade shooter in your browser.">
+</head>
+<body>
+<title>SWARMFALL</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Chakra+Petch:wght@400;600&display=swap">
+<style>
+  /* Layout: one screen. A thin control bar over the game's 800x480 screen,
+     scaled to fit (pixels kept square); everything else is a panel over it.
+     One deliberate dark look: the game's own navy, gold and pilot cyan. */
+  :root {
+    --void: #04050f;        /* page ground, the space around the screen */
+    --navy: #0b1240;        /* panels: the game's menu navy */
+    --line: #2a3a8a;        /* panel edges */
+    --gold: #ffb800;        /* the game's gold: titles, the main action */
+    --cyan: #39e0ff;        /* P1's colour: links, focus */
+    --text: #e9ecff;
+    --dim: #9aa3d6;
+    --bad: #ff6b6b;
+    --font-display: "Silkscreen", "Courier New", monospace;
+    --font-body: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--void); color: var(--text);
+    font-family: var(--font-body); font-size: 15px; line-height: 1.45;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--void); }
+  header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding-block: 8px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    border-bottom: 1px solid #141c4a;
+  }
+  h1 { font-family: var(--font-display); font-weight: 400; font-size: 20px; letter-spacing: 0.06em; margin: 0; color: var(--gold); }
+  .status { color: var(--dim); font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    font: 600 13px var(--font-body); letter-spacing: 0.03em; text-transform: uppercase;
+    color: var(--text); background: var(--navy); border: 1px solid var(--line);
+    padding: 6px 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--cyan); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button.main { background: var(--gold); color: #1a1000; border-color: var(--gold); }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  main { flex: 1; min-height: 0; display: grid; place-items: center; position: relative; padding: 10px; }
+  #stage { position: relative; aspect-ratio: 5 / 3; width: min(100%, calc((100dvh - 120px) * 5 / 3)); max-width: 100%; background: #000; box-shadow: 0 0 0 1px #141c4a, 0 0 40px #0b124088; }
+  #stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; display: grid; place-items: center; background: #000; }
+  #stage:fullscreen canvas { width: min(100vw, 100vh * 5 / 3); height: auto; }
+  canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .panel {
+    position: absolute; inset: 0; display: grid; place-items: center; padding: 16px;
+    background: #04050fe6;
+  }
+  .card { background: var(--navy); border: 2px solid var(--gold); padding: 22px 26px; max-width: 620px; width: 100%; max-height: 100%; overflow: auto; display: grid; gap: 14px; }
+  .card h2 { font-family: var(--font-display); font-weight: 400; color: var(--gold); margin: 0; font-size: 22px; letter-spacing: 0.05em; text-wrap: balance; }
+  .card p { margin: 0; color: var(--dim); }
+  .keys { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 14px; }
+  .keys b { font-family: var(--font-display); font-weight: 400; color: var(--cyan); font-size: 13px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .note { font-size: 13px; color: var(--dim); }
+  .confirm { border: 1px solid var(--bad); padding: 10px 12px; display: grid; gap: 8px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 120px; resize: vertical; background: #050820; color: var(--text); border: 1px solid var(--line); font: 12px/1.4 ui-monospace, Consolas, monospace; padding: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #1c2766; font-variant-numeric: tabular-nums; }
+  th { color: var(--dim); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+  #toast { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--navy); border: 1px solid var(--gold); padding: 8px 14px; font-size: 14px; max-width: calc(100% - 32px); }
+  footer { color: var(--dim); font-size: 12px; text-align: center; padding-block: 4px 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  @media (max-width: 600px) { h1 { font-size: 16px; } .status { display: none; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header>
+  <h1>SWARMFALL</h1>
+  <div class="status" id="status">Loading the game…</div>
+  <div class="bar">
+    <button type="button" id="btnFull" title="Fullscreen (F)">Fullscreen</button>
+    <button type="button" id="btnSound" title="Sound on or off (M)">Sound: on</button>
+    <button type="button" id="btnSave">Save file</button>
+    <button type="button" id="btnHelp">Controls</button>
+    <button type="button" id="btnMyLog" hidden>My playtest log</button>
+    <button type="button" id="btnLogs" hidden>Playtest logs</button>
+    <button type="button" id="btnOnline" class="main">Play online</button>
+  </div>
+</header>
+
+<main>
+  <div id="stage">
+    <canvas id="screen" width="800" height="480" aria-label="SWARMFALL game screen"></canvas>
+
+    <div class="panel" id="start">
+      <div class="card">
+        <h2>SWARMFALL</h2>
+        <p>Up to four players: the keyboard plays one, and each controller plugged in can play another. Press any button on a controller to take the next free player.</p>
+        <div class="row">
+          <button type="button" class="main" id="btnJoin" hidden>Join the online game</button>
+          <button type="button" class="main" id="btnPlay" disabled>Loading…</button>
+          <button type="button" id="btnImport2">Import a save from the PC version</button>
+        </div>
+        <p class="note" id="saveNote">Your progress saves in this browser as you play.</p>
+      </div>
+    </div>
+
+    <div class="panel" id="help" hidden>
+      <div class="card">
+        <h2>Controls</h2>
+        <div class="keys">
+          <b>Arrows</b><span>Move (D-pad or left stick on a controller)</span>
+          <b>Z / X</b><span>Fire your primary / secondary gun (A / B)</span>
+          <b>A / S</b><span>Swap a hand's gun with its spare (X / Y)</span>
+          <b>Space</b><span>Team bomb in co-op (RB)</span>
+          <b>1 or Enter</b><span>Pause, menus, back (START)</span>
+          <b>2</b><span>World list on the map; skip a bonus run (BACK)</span>
+          <b>M / N</b><span>Sound / music on or off</span>
+          <b>F</b><span>Fullscreen</span>
+        </div>
+        <p class="note">Controllers need to be in Xbox (X-input) mode. Buttons can't be remapped in the browser version.</p>
+        <div class="row"><button type="button" id="btnHelpClose" class="main">Back to the game</button></div>
+      </div>
+    </div>
+
+    <div class="panel" id="saves" hidden>
+      <div class="card">
+        <h2>Save file</h2>
+        <p>Your progress is kept in this browser<span id="cloudWord"></span>. Export it to keep a copy, or to carry it to another browser or to the PC version (unzip it next to SWARMFALL.exe).</p>
+        <div class="row">
+          <button type="button" id="btnExport">Export save (.zip)</button>
+          <button type="button" id="btnImport">Import a save…</button>
+        </div>
+        <input type="file" id="fileIn" accept=".bin,.zip" hidden>
+        <div class="confirm" id="confirmBox" hidden>
+          <span id="confirmText">Importing replaces the progress in this browser. The game starts over on the title screen with the imported save.</span>
+          <div class="row">
+            <button type="button" class="danger" id="btnConfirm">Replace my progress</button>
+            <button type="button" id="btnCancel">Keep what I have</button>
+          </div>
+        </div>
+        <p class="note">From the PC version: the save is <b>swarmfall_save.bin</b> in the SWARMFALL folder (next to the .exe). Either that file or a .zip with it inside works.</p>
+        <div id="codeBox" hidden>
+          <p class="note">This view can’t save files. Use a save code instead: copy it and keep it somewhere safe, or paste one in to load it.</p>
+          <div class="row">
+            <button type="button" id="btnCopyCode">Copy my save code</button>
+            <button type="button" id="btnLoadCode">Load the code below</button>
+          </div>
+          <textarea id="codeText" aria-label="Save code" placeholder="Paste a save code here"></textarea>
+        </div>
+        <div class="row"><button type="button" id="btnSavesClose" class="main">Back to the game</button></div>
+      </div>
+    </div>
+
+    <div class="panel" id="mylog" hidden>
+      <div class="card">
+        <h2>Your playtest log</h2>
+        <p>This browser can’t send the log on its own. Copy it and paste it into a message or email to whoever shared the game with you (or download it, where that works).</p>
+        <div class="row">
+          <button type="button" class="main" id="btnCopyLog">Copy the log</button>
+          <button type="button" id="btnDlLog">Download it (.txt)</button>
+        </div>
+        <textarea id="logText" readonly aria-label="Your playtest log"></textarea>
+        <p class="note" id="logInfo"></p>
+        <div class="row"><button type="button" id="btnMyLogClose">Back to the game</button></div>
+      </div>
+    </div>
+
+    <div class="panel" id="logs" hidden>
+      <div class="card">
+        <h2>Playtest logs</h2>
+        <p id="logsNote">Players who said yes to sharing a log. Only you can see this list.</p>
+        <div style="overflow-x:auto"><table>
+          <thead><tr><th>Player</th><th>Last played</th><th>Size</th><th></th></tr></thead>
+          <tbody id="logRows"></tbody>
+        </table></div>
+        <div class="row"><button type="button" id="btnLogsClose" class="main">Back to the game</button></div>
+      </div>
+    </div>
+
+    <div class="panel" id="online" hidden>
+      <div class="card">
+        <h2 id="onTitle">Play online</h2>
+        <p id="onText"></p>
+        <div class="row" id="onLinkRow" hidden>
+          <input type="text" id="onLink" readonly aria-label="Link for your friends" style="flex:1;min-width:0;background:#050820;color:var(--text);border:1px solid var(--line);padding:6px 8px;font:13px ui-monospace,Consolas,monospace">
+          <button type="button" id="btnCopyLink">Copy link</button>
+        </div>
+        <div style="overflow-x:auto"><table>
+          <tbody id="onPlayers"></tbody>
+        </table></div>
+        <p class="note" id="onNote">Everyone plays the same game, from the host’s save. Your browsers connect to each other directly; a few networks (some workplaces, schools and mobile data) block that.</p>
+        <div class="row">
+          <button type="button" class="main" id="btnStart" hidden disabled>Start the game</button>
+          <button type="button" id="btnLeave">Leave</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="fatal" hidden>
+      <div class="card">
+        <h2>The game stopped</h2>
+        <p id="fatalText">Something went wrong. Reload the page to start again; your progress up to the last save is kept.</p>
+      </div>
+    </div>
+  </div>
+</main>
+<footer id="foot">Keyboard: arrows move · Z / X fire · A / S swap · 1 pause · 2 worlds</footer>
+<div id="toast" hidden role="status"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const W = 800, H = 480;
+  const B = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, FIRE: 16, ALT: 32, START: 64, ALT_PREV: 128, FIRE2: 256, PAUSE: 512, WORLDS: 1024, BOMB: 2048 };
+  const KEYMAP = {
+    ArrowLeft: B.LEFT, ArrowRight: B.RIGHT, ArrowUp: B.UP, ArrowDown: B.DOWN,
+    KeyZ: B.FIRE, KeyX: B.FIRE2, KeyA: B.ALT, KeyS: B.ALT_PREV,
+    Digit1: B.START, Enter: B.START, Space: B.BOMB, Digit2: B.WORLDS, Escape: B.PAUSE, KeyP: B.PAUSE,
+  };
+  // A standard-layout controller: buttons, then the D-pad (12-15).
+  const PADMAP = [[0, B.FIRE], [1, B.FIRE2], [2, B.ALT], [3, B.ALT_PREV], [5, B.BOMB], [8, B.WORLDS], [9, B.START], [12, B.UP], [13, B.DOWN], [14, B.LEFT], [15, B.RIGHT]];
+  const LS = { save: 'swarmfall.save', saveAt: 'swarmfall.saveAt', log: 'swarmfall.log', logText: 'swarmfall.logText', volume: 'swarmfall.volume', sound: 'swarmfall.sound', music: 'swarmfall.music' };
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (_) { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch (_) {} },
+  };
+
+  let ex = null;            // the game's exports
+  let running = false, dead = false;
+  let toastT = 0;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastT);
+    toastT = setTimeout(() => (t.hidden = true), 4200);
+  }
+  function setStatus(msg) { $('status').textContent = msg; }
+  function die(err) {
+    if (dead) return;
+    dead = true;
+    running = false;
+    console.error(err);
+    $('fatal').hidden = false;
+    flushSave(true);
+  }
+
+  // ── bytes ──────────────────────────────────────────────────────────────
+  const toB64 = b => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+  const fromB64 = s => { const bin = atob(s); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return b; };
+  const mem = () => new Uint8Array(ex.memory.buffer);
+  const out = (ptr, len) => mem().slice(ptr, ptr + len);
+  function hand(bytes) { const p = ex.sf_inbox(bytes.length); mem().set(bytes, p); }
+
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  // One file in a .zip, stored as-is.
+  function zipOne(name, data) {
+    const nm = new TextEncoder().encode(name), crc = crc32(data), size = data.length, now = new Date();
+    const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+    const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    const head = central => {
+      const v = new DataView(new ArrayBuffer(central ? 46 : 30)); let o = 0;
+      const u16 = x => { v.setUint16(o, x, true); o += 2; }, u32 = x => { v.setUint32(o, x, true); o += 4; };
+      u32(central ? 0x02014b50 : 0x04034b50);
+      if (central) u16(20);
+      u16(20); u16(0); u16(0); u16(time); u16(date); u32(crc); u32(size); u32(size); u16(nm.length); u16(0);
+      if (central) { u16(0); u16(0); u16(0); u32(0); u32(0); }
+      return new Uint8Array(v.buffer);
+    };
+    const local = head(false), cen = head(true), end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, 1, true); end.setUint16(10, 1, true);
+    end.setUint32(12, cen.length + nm.length, true); end.setUint32(16, local.length + nm.length + size, true);
+    return new Blob([local, nm, data, cen, nm, new Uint8Array(end.buffer)], { type: 'application/zip' });
+  }
+  // The save inside a .zip (stored or deflated; the .bin, or the first file).
+  async function unzip(buf) {
+    const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let eocd = -1;
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('not a zip');
+    const count = v.getUint16(eocd + 10, true);
+    let at = v.getUint32(eocd + 16, true), pick = null;
+    for (let k = 0; k < count && v.getUint32(at, true) === 0x02014b50; k++) {
+      const method = v.getUint16(at + 10, true), csize = v.getUint32(at + 20, true);
+      const nlen = v.getUint16(at + 28, true), elen = v.getUint16(at + 30, true), clen = v.getUint16(at + 32, true);
+      const local = v.getUint32(at + 42, true);
+      const name = new TextDecoder().decode(buf.subarray(at + 46, at + 46 + nlen));
+      if (!name.endsWith('/') && (!pick || name.toLowerCase().endsWith('.bin'))) pick = { method, csize, local, name };
+      at += 46 + nlen + elen + clen;
+    }
+    if (!pick) throw new Error('empty zip');
+    const start = pick.local + 30 + v.getUint16(pick.local + 26, true) + v.getUint16(pick.local + 28, true);
+    const data = buf.subarray(start, start + pick.csize);
+    if (pick.method === 0) return data;
+    if (pick.method === 8 && typeof DecompressionStream === 'function') {
+      const s = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Uint8Array(await new Response(s).arrayBuffer());
+    }
+    throw new Error('unsupported zip');
+  }
+
+  // ── platform capabilities (each may be absent) ─────────────────────────
+  const use = n => (window.claude && typeof window.claude.use === 'function' ? Promise.resolve(window.claude.use(n)).catch(() => null) : Promise.resolve(null));
+  const caps = { db: null, user: null, downloads: null, uid: null, owner: false, logSent: false };
+  const capsReady = Promise.all([use('db'), use('user'), use('downloads')]).then(async ([db, user, downloads]) => {
+    Object.assign(caps, { db, user, downloads });
+    if (user) {
+      caps.uid = await user.id();
+      caps.owner = await user.isOwner();
+      const write = await user.can('data.write');
+      // Logs reach the game's maker only where this viewer can write them.
+      caps.logSent = !!(db && caps.uid && (caps.owner || write === true));
+    }
+    if (!downloads && window.claude) {
+      $('btnExport').disabled = true;
+      $('btnDlLog').hidden = true;
+      $('codeBox').hidden = false;
+    }
+    if (caps.owner && db) $('btnLogs').hidden = false;
+    if (db && caps.uid) $('cloudWord').textContent = ' and on your Claude account';
+  });
+  const timeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+
+  // ── saves: this browser, and the account when it can ───────────────────
+  const saveDoc = () => (caps.db && caps.uid ? caps.db.doc('data/users/' + caps.uid + '/save') : null);
+  let cloudOK = true, cloudBusy = false, cloudDirty = null, cloudAt = 0;
+  async function bestSave() {
+    const local = store.get(LS.save), localAt = Number(store.get(LS.saveAt) || 0);
+    let best = local ? { b64: local, at: localAt } : null;
+    await timeout(capsReady, 4000);
+    const d = saveDoc();
+    if (d) {
+      try {
+        const snap = await timeout(d.get(), 5000);
+        const body = snap && snap.exists ? snap.data() : null;
+        if (body && typeof body.b64 === 'string' && Number(body.at) > (best ? best.at : 0)) best = { b64: body.b64, at: Number(body.at) };
+      } catch (_) {}
+    }
+    return best;
+  }
+  function keepSave(bytes) {
+    const at = Date.now(), b64 = toB64(bytes);
+    store.set(LS.save, b64);
+    store.set(LS.saveAt, String(at));
+    cloudDirty = { b64, at };
+  }
+  async function flushSave(now) {
+    const d = saveDoc();
+    if (!d || !cloudOK || cloudBusy || !cloudDirty) return;
+    if (!now && Date.now() - cloudAt < 15000) return;
+    const body = cloudDirty;
+    cloudDirty = null;
+    cloudBusy = true;
+    cloudAt = Date.now();
+    try { await d.set(body); } catch (e) { if (e && (e.code === 'invalid_argument' || e.code === 'not_granted' || e.code === 'revoked')) cloudOK = false; else cloudDirty = cloudDirty || body; }
+    cloudBusy = false;
+  }
+  function pollSave() {
+    if (!ex || dead) return;
+    if (net.state === 'playing' && (net.role !== 'host' || net.noSave)) { ex.sf_save_take(); return; }
+    const n = ex.sf_save_take();
+    if (n > 0) keepSave(out(ex.sf_save_ptr(), n));
+    flushSave(false);
+  }
+
+  // ── the playtest log: to the game's maker, or a file to send ───────────
+  const session = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  let logPart = 0, logChunk = '', logTotal = 0, logDirty = false, logCloud = true, logBusy = false, logAt = 0, logChoice = -1;
+  let logLocal = store.get(LS.logText) || '';
+  const logDoc = () => (caps.db && caps.uid ? caps.db.doc('logs/' + caps.uid) : null);
+  function pollLog() {
+    if (!ex || dead) return;
+    const n = ex.sf_log_take();
+    if (n > 0) {
+      const text = new TextDecoder().decode(out(ex.sf_log_ptr(), n));
+      logChunk += text;
+      logTotal += text.length;
+      logDirty = true;
+      logLocal = (logLocal + text).slice(-1500000);
+      store.set(LS.logText, logLocal);
+    }
+    const c = ex.sf_log_choice();
+    if (c !== logChoice) {
+      logChoice = c;
+      if (c >= 0) store.set(LS.log, String(c));
+    }
+    $('btnMyLog').hidden = !(logLocal && (!logCloud || !logDoc() || !caps.downloads));
+    sendLog(false);
+  }
+  async function sendLog(now) {
+    const d = logDoc();
+    if (!d || !logCloud || logBusy || !logDirty) return;
+    if (!now && Date.now() - logAt < 30000) return;
+    logBusy = true;
+    logAt = Date.now();
+    const text = logChunk, part = logPart;
+    logDirty = false;
+    try {
+      await d.collection('chunks').doc(session + '-' + part).set({ text, session, part, at: Date.now() });
+      await d.set({ last: Date.now(), size: logTotal });
+      if (logChunk.length > 150000) { logPart++; logChunk = ''; }
+    } catch (e) {
+      if (e && (e.code === 'invalid_argument' || e.code === 'not_granted' || e.code === 'revoked' || e.code === 'quota_exceeded')) logCloud = false;
+      else logDirty = true;
+    }
+    logBusy = false;
+  }
+  async function saveFile(name, data) {
+    if (!caps.downloads && !window.claude) {
+      // An ordinary web page (GitHub Pages): a plain download.
+      const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+      return true;
+    }
+    if (!caps.downloads) { toast('Saving files isn’t available here. Open the page in a browser.'); return false; }
+    try { await caps.downloads.save({ filename: name, data }); return true; } catch (e) {
+      const c = e && e.code;
+      toast(c === 'declined' ? 'Not saved.' : c === 'rate_limited' ? 'A save is already waiting: finish that one first.' : c === 'host_unavailable' ? 'This app can’t save files. Open the page in a browser.' : 'Couldn’t save the file.');
+      return false;
+    }
+  }
+  async function copyText(text, box, what) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(what + ' copied. Paste it into a message to send it.');
+    } catch (_) {
+      box.focus();
+      box.select();
+      toast('Press Ctrl+C (or Cmd+C) to copy the selected text.');
+    }
+  }
+  $('btnMyLog').onclick = () => {
+    $('logText').value = logLocal || 'No log yet: play a little first.';
+    $('logInfo').textContent = logLocal ? Math.max(1, Math.round(logLocal.length / 1024)) + ' KB of log (the most recent part is kept).' : '';
+    openPanel('mylog');
+  };
+  $('btnCopyLog').onclick = () => copyText($('logText').value, $('logText'), 'Log');
+  $('btnDlLog').onclick = () => saveFile('swarmfall_playtest.txt', logLocal || 'No log yet.');
+  $('btnMyLogClose').onclick = () => (running ? closePanel() : openPanel('start'));
+  $('btnCopyCode').onclick = () => {
+    if (!ex) return;
+    const n = ex.sf_save_file();
+    const code = 'SWARMFALL-SAVE:' + toB64(out(ex.sf_log_ptr(), n));
+    $('codeText').value = code;
+    copyText(code, $('codeText'), 'Save code');
+  };
+  $('btnLoadCode').onclick = () => {
+    const t = $('codeText').value.trim().replace(/^SWARMFALL-SAVE:/, '').replace(/\s+/g, '');
+    let bytes;
+    try { bytes = fromB64(t); } catch (_) { toast('That isn’t a save code.'); return; }
+    hand(bytes);
+    if (!t || !ex.sf_check_save()) { toast('That isn’t a save code.'); return; }
+    pending = bytes;
+    $('confirmBox').hidden = false;
+    $('btnConfirm').focus();
+  };
+
+  // Owner: everyone's logs.
+  async function showLogs() {
+    if (!caps.db) return;
+    openPanel('logs');
+    const rows = $('logRows');
+    rows.textContent = '';
+    const msg = document.createElement('tr');
+    msg.innerHTML = '<td colspan="4">Loading…</td>';
+    rows.appendChild(msg);
+    let snap;
+    try { snap = await timeout(caps.db.collection('logs').orderBy('last', 'desc').get(), 10000); } catch (_) { snap = null; }
+    rows.textContent = '';
+    if (!snap || snap.empty) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 4;
+      td.textContent = snap ? 'No logs yet. They appear here once a player says yes and plays.' : 'Couldn’t reach the logs right now. Try again in a moment.';
+      tr.appendChild(td);
+      rows.appendChild(tr);
+      return;
+    }
+    const ids = snap.docs.map(d => d.id);
+    const ps = caps.user ? await caps.user.profiles(ids) : {};
+    for (const doc of snap.docs) {
+      const body = doc.data() || {};
+      const tr = document.createElement('tr');
+      const name = document.createElement('td');
+      name.textContent = (ps[doc.id] && ps[doc.id].name) || 'A player';
+      const when = document.createElement('td');
+      when.textContent = body.last ? new Date(body.last).toLocaleString() : '-';
+      const size = document.createElement('td');
+      size.textContent = body.size ? Math.max(1, Math.round(body.size / 1024)) + ' KB+' : '-';
+      const act = document.createElement('td');
+      const dl = document.createElement('button');
+      dl.type = 'button';
+      dl.textContent = 'Download';
+      dl.onclick = async () => {
+        dl.disabled = true;
+        try {
+          const parts = await caps.db.collection('logs/' + doc.id + '/chunks').get();
+          const all = parts.docs.map(p => p.data() || {}).sort((a, b) => (a.session === b.session ? a.part - b.part : (a.at || 0) - (b.at || 0)));
+          const text = all.map(p => p.text || '').join('');
+          await saveFile('swarmfall_playtest_' + (name.textContent.replace(/[^A-Za-z0-9]+/g, '_') || 'player') + '.txt', text || 'Empty log.');
+        } catch (_) { toast('Couldn’t read that log.'); }
+        dl.disabled = false;
+      };
+      act.appendChild(dl);
+      tr.append(name, when, size, act);
+      rows.appendChild(tr);
+    }
+  }
+  $('btnLogs').onclick = showLogs;
+
+  // ── panels ─────────────────────────────────────────────────────────────
+  const PANELS = ['start', 'help', 'saves', 'logs', 'mylog', 'online'];
+  let panel = 'start';
+  function openPanel(id) {
+    for (const p of PANELS) $(p).hidden = p !== id;
+    panel = id;
+    keyBits = 0;
+  }
+  function closePanel() {
+    for (const p of PANELS) $(p).hidden = true;
+    panel = null;
+    $('confirmBox').hidden = true;
+    $('screen').focus();
+  }
+  $('btnHelp').onclick = () => openPanel('help');
+  $('btnHelpClose').onclick = () => (running ? closePanel() : openPanel('start'));
+  $('btnSave').onclick = () => openPanel('saves');
+  $('btnSavesClose').onclick = () => (running ? closePanel() : openPanel('start'));
+  $('btnLogsClose').onclick = () => (running ? closePanel() : openPanel('start'));
+
+  // ── import / export ────────────────────────────────────────────────────
+  let pending = null;
+  $('btnImport').onclick = $('btnImport2').onclick = () => { $('fileIn').value = ''; $('fileIn').click(); };
+  $('fileIn').onchange = async () => {
+    const f = $('fileIn').files[0];
+    if (!f || !ex) return;
+    let bytes = new Uint8Array(await f.arrayBuffer());
+    try { if (bytes[0] === 0x50 && bytes[1] === 0x4b) bytes = await unzip(bytes); } catch (_) { toast('That zip has no save in it.'); return; }
+    hand(bytes);
+    if (!ex.sf_check_save()) { toast('That file isn’t a SWARMFALL save.'); return; }
+    pending = bytes;
+    openPanel('saves');
+    $('confirmBox').hidden = false;
+    $('btnConfirm').focus();
+  };
+  $('btnCancel').onclick = () => { pending = null; $('confirmBox').hidden = true; };
+  $('btnConfirm').onclick = () => {
+    if (!pending) return;
+    hand(pending);
+    ex.sf_load_save();
+    keepSave(pending);
+    flushSave(true);
+    pending = null;
+    $('confirmBox').hidden = true;
+    toast('Save imported. The game starts over from it.');
+    $('saveNote').textContent = 'An imported save is loaded.';
+  };
+  $('btnExport').onclick = async () => {
+    if (!ex) return;
+    const n = ex.sf_save_file();
+    const ok = await saveFile('swarmfall_save.zip', zipOne('swarmfall_save.bin', out(ex.sf_log_ptr(), n)));
+    if (ok) toast('Saved swarmfall_save.zip. Unzip it to get swarmfall_save.bin.');
+  };
+
+  // ── input: the keyboard and controllers, first come first served ───────
+  let keyBits = 0, keyFresh = false;
+  const typing = t => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+  addEventListener('keydown', e => {
+    if (typing(e.target)) return;
+    if (panel) { if (e.code === 'Escape' && running) closePanel(); return; }
+    if (e.code === 'KeyM') { toggleSound(); return; }
+    if (e.code === 'KeyN') { toggleMusic(); return; }
+    if (e.code === 'KeyF') { fullscreen(); return; }
+    const b = KEYMAP[e.code];
+    if (b === undefined) return;
+    e.preventDefault();
+    if (!(keyBits & b)) keyFresh = true;
+    keyBits |= b;
+  });
+  addEventListener('keyup', e => { const b = KEYMAP[e.code]; if (b !== undefined) keyBits &= ~b; });
+  addEventListener('blur', () => (keyBits = 0));
+
+  const owners = [null, null, null, null]; // 'k', or 'p' + gamepad index
+  let lastPad = [], devKey = '';
+  function readPads() {
+    const now = [];
+    const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (let i = 0; i < gps.length; i++) {
+      const gp = gps[i];
+      if (!gp || !gp.connected) { now[i] = null; continue; }
+      let bits = 0, raw = 0;
+      for (const [k, b] of PADMAP) if (gp.buttons[k] && gp.buttons[k].pressed) bits |= b;
+      gp.buttons.forEach((btn, k) => { if (btn.pressed) raw |= 1 << Math.min(k, 30); });
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (ax < -0.5) bits |= B.LEFT; if (ax > 0.5) bits |= B.RIGHT;
+      if (ay < -0.5) bits |= B.UP; if (ay > 0.5) bits |= B.DOWN;
+      const was = lastPad[i] ? lastPad[i].raw : 0;
+      now[i] = { bits, raw, fresh: (raw & ~was) !== 0 };
+    }
+    lastPad = now;
+    return now;
+  }
+  function inputs() {
+    const pads = readPads();
+    for (let p = 0; p < 4; p++) {
+      const o = owners[p];
+      if (o && o[0] === 'p' && !pads[+o.slice(1)]) owners[p] = null; // unplugged: the slot's free
+    }
+    const claim = d => { if (owners.includes(d)) return; const p = owners.indexOf(null); if (p >= 0) owners[p] = d; };
+    if (keyFresh) claim('k');
+    keyFresh = false;
+    pads.forEach((pd, i) => { if (pd && pd.fresh) claim('p' + i); });
+    const bits = owners.map(o => (!o ? 0 : o === 'k' ? keyBits : (pads[+o.slice(1)] || { bits: 0 }).bits));
+    const plugged = pads.some(Boolean);
+    const dk = owners.join(',') + plugged;
+    if (dk !== devKey) {
+      devKey = dk;
+      const kind = o => (!o ? 0 : o === 'k' ? 1 : 2);
+      ex.sf_devices(kind(owners[0]), kind(owners[1]), kind(owners[2]), kind(owners[3]), plugged ? 1 : 0);
+    }
+    return bits;
+  }
+
+  // ── sound ──────────────────────────────────────────────────────────────
+  let actx = null, gain = null, soundOn = store.get(LS.sound) !== '0', musicOn = store.get(LS.music) !== '0';
+  function startAudio() {
+    if (actx) { ex.sf_audio_rate(actx.sampleRate | 0); actx.resume().catch(() => {}); return; }
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      ex.sf_audio_rate(actx.sampleRate | 0);
+      const node = actx.createScriptProcessor(2048, 0, 1);
+      node.onaudioprocess = ev => {
+        const o = ev.outputBuffer.getChannelData(0);
+        if (!ex || dead || !running) { o.fill(0); return; }
+        try { o.set(new Float32Array(ex.memory.buffer, ex.sf_audio(o.length), o.length)); } catch (e) { o.fill(0); die(e); }
+      };
+      gain = actx.createGain();
+      gain.gain.value = soundOn ? 1 : 0;
+      node.connect(gain).connect(actx.destination);
+    } catch (_) { actx = null; toast('Sound isn’t available in this view.'); }
+  }
+  function toggleSound() {
+    soundOn = !soundOn;
+    store.set(LS.sound, soundOn ? '1' : '0');
+    if (gain) gain.gain.value = soundOn ? 1 : 0;
+    $('btnSound').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
+  }
+  function toggleMusic() {
+    musicOn = !musicOn;
+    store.set(LS.music, musicOn ? '1' : '0');
+    if (ex) ex.sf_music(musicOn ? 1 : 0);
+    toast('Music ' + (musicOn ? 'on' : 'off'));
+  }
+  $('btnSound').onclick = toggleSound;
+  $('btnSound').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
+  document.addEventListener('visibilitychange', () => {
+    if (!actx) return;
+    if (document.hidden) { actx.suspend().catch(() => {}); flushSave(true); sendLog(true); } else if (running) actx.resume().catch(() => {});
+  });
+  addEventListener('pagehide', () => { flushSave(true); sendLog(true); });
+
+  function fullscreen() {
+    const s = $('stage');
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    if (s.requestFullscreen) s.requestFullscreen().catch(() => toast('Fullscreen isn’t available in this view.'));
+  }
+  $('btnFull').onclick = fullscreen;
+
+  // ── the game loop ──────────────────────────────────────────────────────
+  const ctx = $('screen').getContext('2d');
+  let image = null, imageBuf = null, acc = 0, last = 0;
+  function blit() {
+    const ptr = ex.sf_screen();
+    if (!image || imageBuf !== ex.memory.buffer) {
+      imageBuf = ex.memory.buffer;
+      image = new ImageData(new Uint8ClampedArray(imageBuf, ptr, W * H * 4), W, H);
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  function frame(now) {
+    if (!running) return;
+    requestAnimationFrame(frame);
+    acc += Math.min(now - last, 100);
+    last = now;
+    const tick = 1000 / 60;
+    let n = 0;
+    while (acc >= tick && n < 4) { acc -= tick; n++; }
+    if (net.state === 'playing') { onlineFrame(n, now); return; }
+    if (!n || panel) return;
+    try {
+      const bits = inputs();
+      let ev = 0;
+      for (let i = 0; i < n; i++) ev |= ex.sf_step(bits[0], bits[1], bits[2], bits[3], i === n - 1 ? 1 : 0);
+      blit();
+      if (ev & 1) { store.del(LS.save); store.del(LS.saveAt); const d = saveDoc(); if (d) d.delete().catch(() => {}); toast('Save file deleted.'); }
+      if (ev & 2) openPanel('help');
+      if (ev & 4) quit();
+    } catch (e) { die(e); }
+  }
+  function quit() {
+    running = false;
+    flushSave(true);
+    sendLog(true);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (actx) actx.suspend().catch(() => {});
+    boot(); // fresh, from the save just kept
+  }
+  setInterval(() => { if (running) { pollSave(); pollLog(); } }, 1000);
+  setInterval(() => { if (running) $('status').textContent = statusLine(); }, 2000);
+  function statusLine() {
+    const n = owners.filter(Boolean).length;
+    const pads = lastPad.filter(Boolean).length;
+    return (n ? n + ' playing' : 'Press a key or button to join') + (pads ? ' · ' + pads + ' controller' + (pads > 1 ? 's' : '') + ' found' : '');
+  }
+
+
+  // ── online: everyone runs the same game; each page sends its buttons ───
+  // Browser to browser (WebRTC, through PeerJS's free matchmaking server):
+  // the host's page is "swarmfall-<code>"; guests connect to it, and the
+  // host passes each guest's buttons on to the others. Every message
+  // carries a page's buttons (every input the others still need, from the
+  // least far along of them) and how far its game has got.
+  // (On the Claude page the frame can't reach other computers: online play
+  // is the GitHub Pages version's.)
+  const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+  const DELAY = 8; // ticks of input delay: room for the trip between browsers
+  const IN_CLAUDE = !!(window.claude && typeof window.claude.use === 'function');
+  const net = { state: 'off', role: '', code: '', peer: null, conns: new Map(), host: null, slots: {}, go: null, me: 0, heard: [0, 0, 0, 0], devs: [0, 0, 0, 0], lastRun: 0, timer: 0, noSave: false };
+  const myDev = () => (lastPad.some(Boolean) ? 'p' : 'k');
+  const hashCode = () => { const m = /^#play-([a-z0-9]{4,12})$/.exec(location.hash); return m ? m[1] : ''; };
+  const pageLink = code => location.origin + location.pathname + '#play-' + code;
+
+  let peerLib = null;
+  function loadPeer() {
+    if (window.Peer) return Promise.resolve(window.Peer);
+    return (peerLib ||= new Promise((ok, no) => {
+      const sc = document.createElement('script');
+      sc.src = PEERJS_URL;
+      sc.onload = () => (window.Peer ? ok(window.Peer) : no(new Error('peerjs')));
+      sc.onerror = () => { peerLib = null; no(new Error('peerjs')); };
+      document.head.appendChild(sc);
+    }));
+  }
+
+  function onlineError(msg) {
+    openPanel('online');
+    $('onTitle').textContent = 'Play online';
+    $('onText').textContent = msg;
+    $('onLinkRow').hidden = true;
+    $('btnStart').hidden = true;
+    $('onPlayers').textContent = '';
+  }
+  const NOT_HERE = 'Online play works in the GitHub Pages version of SWARMFALL: this page runs inside Claude, which can’t connect to other computers.';
+
+  // Open this page's end: as the host ("swarmfall-<code>") or a guest.
+  async function openPeer(id) {
+    let Peer;
+    try { Peer = await loadPeer(); } catch (_) { throw new Error('Couldn’t load the online play library. Check your connection.'); }
+    return await new Promise((ok, no) => {
+      const p = id ? new Peer(id, { debug: 0 }) : new Peer({ debug: 0 });
+      const t = setTimeout(() => no(new Error('The online service didn’t answer. Try again in a moment.')), 15000);
+      p.on('open', () => { clearTimeout(t); ok(p); });
+      p.on('error', e => {
+        clearTimeout(t);
+        const type = e && e.type;
+        if (net.state === 'off' || !net.peer) no(new Error(type === 'unavailable-id' ? 'That game code is taken: try again.' : type === 'peer-unavailable' ? 'That game isn’t open any more.' : 'Couldn’t connect (' + (type || 'error') + ').'));
+        else if (type === 'peer-unavailable') endOnline('That game isn’t open any more: the host may have left.');
+      });
+    });
+  }
+
+  async function hostGame() {
+    if (IN_CLAUDE) { onlineError(NOT_HERE); return; }
+    if (net.state !== 'off') { openPanel('online'); return; }
+    const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => abc[b % abc.length]).join('');
+    openPanel('online');
+    $('onTitle').textContent = 'Play online';
+    $('onText').textContent = 'Opening a game…';
+    $('onLinkRow').hidden = true;
+    $('btnStart').hidden = true;
+    try { net.peer = await openPeer('swarmfall-' + code); } catch (e) { onlineError(e.message); return; }
+    Object.assign(net, { state: 'lobby', role: 'host', code, conns: new Map(), slots: {}, go: null });
+    net.peer.on('connection', conn => {
+      conn.on('open', () => {
+        if (net.state !== 'lobby') { try { conn.send({ t: 'started' }); } catch (_) {} setTimeout(() => conn.close(), 500); return; }
+        const used = Object.values(net.slots);
+        const free = [1, 2, 3].find(s => !used.includes(s));
+        if (!free) { try { conn.send({ t: 'full' }); } catch (_) {} setTimeout(() => conn.close(), 500); return; }
+        net.conns.set(conn.peer, conn);
+        net.slots[conn.peer] = free;
+        hostBroadcastLobby();
+        renderLobby();
+      });
+      conn.on('data', d => hostData(conn, d));
+      conn.on('close', () => guestGone(conn.peer));
+      conn.on('error', () => guestGone(conn.peer));
+    });
+    net.peer.on('disconnected', () => { if (net.peer && !net.peer.destroyed) try { net.peer.reconnect(); } catch (_) {} });
+    // The lobby (and, once started, the start) again every half second:
+    // the channel may lose a message.
+    net.timer = setInterval(() => { if (net.state === 'lobby') hostBroadcastLobby(); else if (net.state === 'playing' && performance.now() - net.goAt < 5000) sendAll({ t: 'go', go: net.go }); }, 500);
+    renderLobby();
+  }
+
+  function sendAll(msg, except) {
+    for (const [id, c] of net.conns) if (id !== except && c.open) { try { c.send(msg); } catch (_) {} }
+  }
+  function hostBroadcastLobby() { sendAll({ t: 'lobby', slots: net.slots }); }
+  function hostData(conn, d) {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'in' && net.state === 'playing') {
+      const slot = net.go.slots[conn.peer];
+      if (slot === undefined) return;
+      take(Object.assign({}, d, { s: slot }));
+      sendAll(Object.assign({}, d, { s: slot }), conn.peer); // pass it on
+    }
+  }
+  function guestGone(id) {
+    if (!net.conns.has(id)) return;
+    net.conns.delete(id);
+    if (net.state === 'lobby') { delete net.slots[id]; hostBroadcastLobby(); renderLobby(); }
+    else if (net.state === 'playing' && net.go && id in net.go.slots) endOnline('A player left the online game.');
+  }
+
+  async function joinGame(code) {
+    if (IN_CLAUDE) { onlineError(NOT_HERE); return; }
+    if (net.state !== 'off') return;
+    startAudio();
+    openPanel('online');
+    $('onTitle').textContent = 'Joining…';
+    $('onText').textContent = 'Connecting to the game…';
+    $('onLinkRow').hidden = true;
+    $('btnStart').hidden = true;
+    $('onPlayers').textContent = '';
+    try { net.peer = await openPeer(''); } catch (e) { onlineError(e.message); return; }
+    Object.assign(net, { state: 'lobby', role: 'guest', code, conns: new Map(), slots: {}, go: null });
+    const conn = net.peer.connect('swarmfall-' + code, { reliable: false, serialization: 'json' });
+    net.host = conn;
+    const fail = setTimeout(() => { if (!conn.open && net.state === 'lobby') endOnline('Couldn’t reach the host. The game may be over, or a network is blocking the connection.'); }, 20000);
+    conn.on('open', () => { clearTimeout(fail); net.conns.set(conn.peer, conn); renderLobby(); });
+    conn.on('data', d => guestData(d));
+    conn.on('close', () => { if (net.state !== 'off') endOnline('The host left the online game.'); });
+    conn.on('error', () => { if (net.state !== 'off') endOnline('Lost the connection to the host.'); });
+  }
+  function guestData(d) {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'full') { endOnline('That game is full (four players).'); return; }
+    if (d.t === 'started') { endOnline('That game has already started without you.'); return; }
+    if (d.t === 'lobby' && net.state === 'lobby') { net.slots = d.slots || {}; renderLobby(); return; }
+    if (d.t === 'go' && d.go && net.state === 'lobby') {
+      const slot = d.go.slots ? d.go.slots[net.peer.id] : undefined;
+      if (slot) startOnline(d.go, slot); else endOnline('That game has already started without you.');
+      return;
+    }
+    if (d.t === 'in' && net.state === 'playing') take(d);
+  }
+
+  function renderLobby() {
+    if (net.state !== 'lobby') return;
+    const rows = $('onPlayers');
+    rows.textContent = '';
+    const row = (who, what) => {
+      const tr = document.createElement('tr');
+      const a = document.createElement('td'), b = document.createElement('td');
+      a.textContent = who;
+      b.textContent = what;
+      tr.append(a, b);
+      rows.appendChild(tr);
+    };
+    const seated = Object.entries(net.slots).sort((x, y) => x[1] - y[1]);
+    if (net.role === 'host') {
+      $('onTitle').textContent = 'Play online';
+      $('onText').textContent = 'Send this link to the friends you want to play with. When they’re in, start the game.';
+      $('onLinkRow').hidden = false;
+      $('onLink').value = pageLink(net.code);
+      row('P1', 'You (host)');
+      for (const [, slot] of seated) row('P' + (slot + 1), 'A friend');
+      if (!seated.length) row('', 'Waiting for friends to open the link…');
+      $('btnStart').hidden = false;
+      $('btnStart').disabled = !seated.length;
+    } else {
+      const mine = net.peer ? net.slots[net.peer.id] : undefined;
+      $('onTitle').textContent = 'Online game';
+      $('onText').textContent = !net.conns.size ? 'Connecting to the host…' : mine ? 'You’re in as P' + (mine + 1) + '. Waiting for the host to start…' : 'Getting you a seat…';
+      $('onLinkRow').hidden = true;
+      $('btnStart').hidden = true;
+      if (net.conns.size) row('P1', 'The host');
+      for (const [id, slot] of seated) row('P' + (slot + 1), net.peer && id === net.peer.id ? 'You' : 'A friend');
+    }
+  }
+
+  $('btnOnline').onclick = () => { startAudio(); hostGame(); };
+  $('btnJoin').onclick = () => { const c = hashCode(); if (c) joinGame(c); };
+  $('btnCopyLink').onclick = () => copyText($('onLink').value, $('onLink'), 'Link');
+  $('btnLeave').onclick = () => endOnline('');
+  $('btnStart').onclick = () => {
+    if (net.role !== 'host' || net.state !== 'lobby' || !Object.keys(net.slots).length) return;
+    const n = ex.sf_save_file();
+    const save = toB64(out(ex.sf_log_ptr(), n));
+    let members = 1;
+    for (const s of Object.values(net.slots)) members |= 1 << s;
+    const slots = Object.assign({}, net.slots);
+    slots[net.peer.id] = 0;
+    const go = { seed: (Math.random() * 0x7fffffff) >>> 0, day: Math.floor(Date.now() / 86400000), vol: ex.sf_volume(), delay: DELAY, members, slots, save };
+    net.goAt = performance.now();
+    sendAll({ t: 'go', go });
+    startOnline(go, 0);
+  };
+
+  function startOnline(go, me) {
+    if (net.state === 'playing') return;
+    Object.assign(net, { state: 'playing', go, me, heard: [0, 0, 0, 0], lastRun: performance.now(), noSave: false });
+    try {
+      hand(fromB64(go.save));
+      ex.sf_net_start(me, go.members, go.delay, go.seed, go.day, go.vol);
+    } catch (e) { die(e); return; }
+    closePanel();
+    toast('Online game on: you’re P' + (me + 1) + '. Press fire to join in.');
+    if (!running) { running = true; last = performance.now(); acc = 0; requestAnimationFrame(frame); }
+  }
+
+  // A player's message: their slot, tick, device and buttons.
+  function take(d) {
+    const slot = d.s | 0;
+    if (!net.go || slot === net.me || slot < 0 || slot > 3 || !(net.go.members & (1 << slot))) return;
+    if (typeof d.at === 'number') net.heard[slot] = Math.max(net.heard[slot], d.at | 0);
+    net.devs[slot] = d.dev === 'p' ? 2 : 1;
+    if (typeof d.pk === 'string' && d.pk) {
+      try { const b = fromB64(d.pk); hand(b); ex.sf_net_receive_all(b.length); } catch (_) {}
+    }
+  }
+
+  function onlineFrame(n, now) {
+    try {
+      const pads = readPads();
+      let local = panel ? 0 : keyBits;
+      if (!panel) for (const pd of pads) if (pd) local |= pd.bits;
+      const others = [0, 1, 2, 3].filter(s => s !== net.me && net.go.members & (1 << s));
+      const slowest = Math.min(...others.map(s => net.heard[s]));
+      for (let i = 0; i < n; i++) ex.sf_net_frame(local, slowest);
+      if (n) {
+        const len = ex.sf_net_send(slowest);
+        const msg = { t: 'in', s: net.me, pk: toB64(out(ex.sf_net_outbox(), len)), at: ex.sf_net_tick(), dev: myDev() };
+        if (net.role === 'host') sendAll(msg);
+        else if (net.host && net.host.open) { try { net.host.send(msg); } catch (_) {} }
+      }
+      const devs = net.devs.slice();
+      devs[net.me] = myDev() === 'p' ? 2 : 1;
+      const dk = devs.join(',') + 'net';
+      if (dk !== devKey) { devKey = dk; ex.sf_devices(devs[0], devs[1], devs[2], devs[3], 0); }
+      const r = ex.sf_net_run(8, 1);
+      const ran = r & 0xff, ev = r >>> 8;
+      if (ran) { blit(); net.lastRun = now; setStatus('Online: P' + (net.me + 1) + ' of ' + (others.length + 1)); }
+      else if (now - net.lastRun > 1500) setStatus('Waiting for the other players…');
+      if (now - net.lastRun > 20000) { endOnline('Lost touch with the other players.'); return; }
+      if (ex.sf_net_desync() >= 0) { endOnline('The games fell out of step, so the online game stopped. Start a new one.'); return; }
+      // (Online, DELETE SAVE FILE wipes the shared game, never the host's
+      // save: the host just stops saving this game.)
+      if (ev & 1) { net.noSave = true; toast('The online game was wiped. Your own save is kept, and this game won’t be saved.'); }
+      if (ev & 2) openPanel('help');
+      if (ev & 4) endOnline('');
+    } catch (e) { die(e); }
+  }
+
+  function endOnline(msg) {
+    const was = net.state;
+    clearInterval(net.timer);
+    for (const c of net.conns.values()) { try { c.close(); } catch (_) {} }
+    if (net.peer) { try { net.peer.destroy(); } catch (_) {} }
+    Object.assign(net, { state: 'off', role: '', peer: null, conns: new Map(), host: null, go: null, slots: {} });
+    if (location.hash) { try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { location.hash = ''; } }
+    $('btnJoin').hidden = true;
+    if (was === 'playing') {
+      if (ex) { pollSave(); ex.sf_net_stop(); }
+      running = false;
+      if (msg) toast(msg);
+      boot(); // back to your own game, from your own save
+      return;
+    }
+    if (msg) onlineError(msg); else openPanel(running ? null : 'start');
+    if (running && !msg) closePanel();
+  }
+  addEventListener('hashchange', () => { if (net.state === 'off' && hashCode()) { $('btnJoin').hidden = false; openPanel('start'); } });
+  addEventListener('pagehide', () => { if (net.peer) try { net.peer.destroy(); } catch (_) {} });
+
+  // ── start up ───────────────────────────────────────────────────────────
+  let module = null;
+  async function boot() {
+    openPanel('start');
+    $('btnPlay').disabled = true;
+    $('btnPlay').textContent = 'Loading…';
+    try {
+      if (!module) {
+        const res = await fetch('swarmfall.wasm');
+        if (!res.ok) throw new Error('fetch ' + res.status);
+        module = await WebAssembly.compile(await res.arrayBuffer());
+      }
+      ex = (await WebAssembly.instantiate(module, {})).exports;
+    } catch (e) {
+      console.error(e);
+      setStatus('Couldn’t start');
+      $('fatalText').textContent = 'This view couldn’t start the game engine (' + (e && e.message ? e.message : 'unknown error') + '). Try opening the page in Chrome, Edge or Firefox on a computer.';
+      $('fatal').hidden = false;
+      return;
+    }
+    const day = Math.floor(Date.now() / 86400000);
+    const vol = Math.min(10, Number(store.get(LS.volume) ?? 5) || 0);
+    const log = store.get(LS.log);
+    ex.sf_init((Math.random() * 0xFFFFFFFF) >>> 0, day, store.get(LS.volume) === null ? 5 : vol, log === null ? -1 : Number(log));
+    ex.sf_music(musicOn ? 1 : 0);
+    const best = await bestSave();
+    ex.sf_set_log_where(caps.logSent ? 1 : 2);
+    if (best) {
+      try {
+        const bytes = fromB64(best.b64);
+        hand(bytes);
+        if (ex.sf_check_save()) { ex.sf_load_save(); $('saveNote').textContent = 'Your saved progress is loaded.'; }
+      } catch (_) {}
+    }
+    devKey = '';
+    $('btnPlay').disabled = false;
+    $('btnPlay').textContent = hashCode() ? 'Play on my own' : 'Play';
+    $('btnJoin').hidden = !hashCode();
+    setStatus(hashCode() ? 'Invited to an online game' : 'Ready');
+  }
+  $('btnPlay').onclick = () => {
+    if (!ex || dead) return;
+    startAudio();
+    closePanel();
+    running = true;
+    last = performance.now();
+    acc = 0;
+    requestAnimationFrame(frame);
+    setStatus(statusLine());
+  };
+  // Keep the volume the player picks in OPTIONS.
+  setInterval(() => { if (ex && running) store.set(LS.volume, String(ex.sf_volume())); }, 3000);
+
+  // A new version published while someone plays: keep their place.
+  if (window.claude && window.claude.hot && typeof window.claude.hot.snapshot === 'function') {
+    try { window.claude.hot.snapshot(() => { if (ex) { pollSave(); } return {}; }); } catch (_) {}
+  }
+  // For automated checks: where the game is (no effect on play).
+  window.swarmfallDebug = () => (ex ? { tick: ex.sf_net_tick(), desync: ex.sf_net_desync(), online: net.state, me: net.me, status: $('status').textContent } : null);
+  boot();
+})();
+</script>
+
+</body>
+</html>
