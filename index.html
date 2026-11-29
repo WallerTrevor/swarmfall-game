@@ -98,6 +98,16 @@
      (in portrait), and no keyboard line. */
   body.touch footer { display: none; }
   @media (orientation: portrait) { body.touch main { place-items: start center; padding-bottom: 250px; } }
+  /* Fullscreen on a touch screen: the game fills the screen and the
+     controls float over it, see-through. */
+  body.fs header, body.fs footer { display: none; }
+  body.fs #stage { position: fixed; inset: 0; z-index: 4; width: 100vw; height: 100dvh; max-width: none; aspect-ratio: auto; display: grid; place-items: center; background: #000; box-shadow: none; }
+  body.fs #stage canvas { width: min(100vw, 100dvh * 5 / 3); height: auto; }
+  body.fs #touch .tc { opacity: 0.42; }
+  body.fs #touch .tb.on, body.fs #tDpad i.on { opacity: 1; }
+  #tExit { display: none; top: max(6px, env(safe-area-inset-top, 0px)); right: max(6px, env(safe-area-inset-right, 0px)); }
+  body.fs #tExit { display: block; }
+  #tExit .tb { position: static; width: 34px; height: 34px; font-size: 16px; }
   #tMeta2 { left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 162px); display: flex; gap: 8px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -243,6 +253,7 @@
   <div class="tc" id="tFace"><div class="tb" data-b="ALT_PREV">Y</div><div class="tb" data-b="ALT">X</div><div class="tb" data-b="FIRE2">B</div><div class="tb" data-b="FIRE">A</div></div>
   <div class="tc" id="tMeta"><div class="tb" data-b="WORLDS">SELECT</div><div class="tb" data-b="START">START</div></div>
   <div class="tc" id="tMeta2"><div class="tb" data-b="BOMB">BOMB</div><div class="tb" data-b="UNDO">UNDO</div></div>
+  <div class="tc" id="tExit"><div class="tb" id="tExitBtn" title="Exit fullscreen">✕</div></div>
 </div>
 
 <script>
@@ -666,6 +677,7 @@
   touchEl.addEventListener('pointermove', e => { if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, touchAt(e.clientX, e.clientY)); touchSync(); } });
   for (const t of ['pointerup', 'pointercancel']) touchEl.addEventListener(t, e => { fingers.delete(e.pointerId); touchSync(); });
   touchEl.addEventListener('contextmenu', e => e.preventDefault());
+  $('tExitBtn').addEventListener('pointerup', () => fullscreen());
   addEventListener('touchstart', () => { touchMode = true; }, { passive: true, once: true });
   // Shown while playing on a touch screen (the panels have their own buttons).
   setInterval(() => {
@@ -756,11 +768,26 @@
 
   function fullscreen() {
     const s = $('stage');
+    if (touchMode) {
+      // Touch: the whole page fullscreen, the game filling it under the
+      // controls (where the browser won't do fullscreen, e.g. an iPhone, the
+      // game still fills the page).
+      const de = document.documentElement;
+      if (!document.body.classList.contains('fs')) {
+        document.body.classList.add('fs');
+        if (de.requestFullscreen) de.requestFullscreen().catch(() => {});
+      } else {
+        document.body.classList.remove('fs');
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      }
+      return;
+    }
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
-    const el = touchMode ? document.documentElement : s; // (touch: keep the on-screen controls)
-    if (el.requestFullscreen) el.requestFullscreen().catch(() => toast('Fullscreen isn’t available in this view.'));
+    if (s.requestFullscreen) s.requestFullscreen().catch(() => toast('Fullscreen isn’t available in this view.'));
   }
   $('btnFull').onclick = fullscreen;
+  // Left fullscreen some other way (back gesture, Esc): back to the page.
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('fs'); });
 
   // ── the game loop ──────────────────────────────────────────────────────
   const ctx = $('screen').getContext('2d');
