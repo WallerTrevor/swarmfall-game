@@ -846,9 +846,29 @@
   // (On the Claude page the frame can't reach other computers: online play
   // is the GitHub Pages version's.)
   const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-  const DELAY = 8; // ticks of input delay: room for the trip between browsers
+  // Ticks of input delay: room for every player's buttons to cross the
+  // network before they're needed (late ones freeze everyone). Picked from
+  // the pings measured in the lobby (`pickDelay`); this if there are none.
+  const DELAY = 8;
   const IN_CLAUDE = !!(window.claude && typeof window.claude.use === 'function');
-  const net = { state: 'off', role: '', code: '', peer: null, conns: new Map(), host: null, slots: {}, go: null, me: 0, heard: [0, 0, 0, 0], devs: [0, 0, 0, 0], lastRun: 0, timer: 0, noSave: false };
+  const net = { state: 'off', role: '', code: '', peer: null, conns: new Map(), host: null, slots: {}, go: null, me: 0, heard: [0, 0, 0, 0], devs: [0, 0, 0, 0], lastRun: 0, timer: 0, noSave: false, rtt: {} };
+
+  // A guest's round trip to the host (ms): a high one of the recent pings,
+  // so the odd slow message is covered too.
+  function pingOf(id) {
+    const r = (net.rtt[id] || []).slice().sort((a, b) => a - b);
+    return r.length ? r[Math.min(r.length - 1, Math.floor(r.length * 0.8))] : null;
+  }
+  // The input delay for this crew: the slowest trip a player's buttons make
+  // (host to guest, or guest to guest through the host), in frames, plus a
+  // margin for the odd late one.
+  function pickDelay() {
+    const pings = Object.keys(net.slots).map(pingOf);
+    if (!pings.length || pings.some(r => r === null)) return DELAY;
+    const sorted = pings.slice().sort((a, b) => b - a);
+    const worst = sorted.length > 1 ? (sorted[0] + sorted[1]) / 2 : sorted[0] / 2; // one way, ms
+    return Math.max(3, Math.min(20, Math.ceil(worst / (1000 / 60)) + 3));
+  }
   const myDev = () => (lastPad.some(Boolean) || touchMode ? 'p' : 'k');
   const hashCode = () => { const m = /^#play-([a-z0-9]{4,12})$/.exec(location.hash); return m ? m[1] : ''; };
   const pageLink = code => location.origin + location.pathname + '#play-' + code;
@@ -903,7 +923,7 @@
     $('onLinkRow').hidden = true;
     $('btnStart').hidden = true;
     try { net.peer = await openPeer('swarmfall-' + code); } catch (e) { onlineError(e.message); return; }
-    Object.assign(net, { state: 'lobby', role: 'host', code, conns: new Map(), slots: {}, go: null });
+    Object.assign(net, { state: 'lobby', role: 'host', code, conns: new Map(), slots: {}, go: null, rtt: {} });
     net.peer.on('connection', conn => {
       conn.on('open', () => {
         if (net.state !== 'lobby') { try { conn.send({ t: 'started' }); } catch (_) {} setTimeout(() => conn.close(), 500); return; }
@@ -922,7 +942,10 @@
     net.peer.on('disconnected', () => { if (net.peer && !net.peer.destroyed) try { net.peer.reconnect(); } catch (_) {} });
     // The lobby (and, once started, the start) again every half second:
     // the channel may lose a message.
-    net.timer = setInterval(() => { if (net.state === 'lobby') hostBroadcastLobby(); else if (net.state === 'playing' && performance.now() - net.goAt < 5000) sendAll({ t: 'go', go: net.go }); }, 500);
+    net.timer = setInterval(() => {
+      if (net.state === 'lobby') { hostBroadcastLobby(); sendAll({ t: 'ping', at: performance.now() }); renderLobby(); }
+      else if (net.state === 'playing' && performance.now() - net.goAt < 5000) sendAll({ t: 'go', go: net.go });
+    }, 500);
     renderLobby();
   }
 
@@ -932,6 +955,12 @@
   function hostBroadcastLobby() { sendAll({ t: 'lobby', slots: net.slots }); }
   function hostData(conn, d) {
     if (!d || typeof d !== 'object') return;
+    if (d.t === 'pong' && typeof d.at === 'number') {
+      const r = (net.rtt[conn.peer] = net.rtt[conn.peer] || []);
+      r.push(performance.now() - d.at);
+      if (r.length > 12) r.shift();
+      return;
+    }
     if (d.t === 'in' && net.state === 'playing') {
       const slot = net.go.slots[conn.peer];
       if (slot === undefined) return;
@@ -968,6 +997,7 @@
   }
   function guestData(d) {
     if (!d || typeof d !== 'object') return;
+    if (d.t === 'ping') { try { net.host.send({ t: 'pong', at: d.at }); } catch (_) {} return; }
     if (d.t === 'full') { endOnline('That game is full (four players).'); return; }
     if (d.t === 'started') { endOnline('That game has already started without you.'); return; }
     if (d.t === 'lobby' && net.state === 'lobby') { net.slots = d.slots || {}; renderLobby(); return; }
@@ -998,7 +1028,10 @@
       $('onLinkRow').hidden = false;
       $('onLink').value = pageLink(net.code);
       row('P1', 'You (host)');
-      for (const [, slot] of seated) row('P' + (slot + 1), 'A friend');
+      for (const [id, slot] of seated) {
+        const ms = pingOf(id);
+        row('P' + (slot + 1), 'A friend' + (ms === null ? '' : ' (ping ' + Math.round(ms) + ' ms)'));
+      }
       if (!seated.length) row('', 'Waiting for friends to open the link…');
       $('btnStart').hidden = false;
       $('btnStart').disabled = !seated.length;
@@ -1025,7 +1058,7 @@
     for (const s of Object.values(net.slots)) members |= 1 << s;
     const slots = Object.assign({}, net.slots);
     slots[net.peer.id] = 0;
-    const go = { seed: (Math.random() * 0x7fffffff) >>> 0, day: Math.floor(Date.now() / 86400000), vol: ex.sf_volume(), delay: DELAY, members, slots, save };
+    const go = { seed: (Math.random() * 0x7fffffff) >>> 0, day: Math.floor(Date.now() / 86400000), vol: ex.sf_volume(), delay: pickDelay(), members, slots, save };
     net.goAt = performance.now();
     sendAll({ t: 'go', go });
     startOnline(go, 0);
@@ -1039,7 +1072,7 @@
       ex.sf_net_start(me, go.members, go.delay, go.seed, go.day, go.vol);
     } catch (e) { die(e); return; }
     closePanel();
-    toast('Online game on: you’re P' + (me + 1) + '. Press fire to join in.');
+    toast('Online game on: you’re P' + (me + 1) + '. Press fire to join in. (Input delay ' + go.delay + ' frames, set from the connection.)');
     if (!running) { running = true; last = performance.now(); acc = 0; requestAnimationFrame(frame); }
   }
 
