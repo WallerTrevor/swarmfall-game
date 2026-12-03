@@ -67,12 +67,13 @@
   <h1>CLAIM</h1>
   <span class="sub">Paint the grid. A party game for the <a href="../">SWARMFALL</a> console.</span>
   <span class="spacer"></span>
+  <button id="sound" type="button" aria-pressed="true">SOUND: ON</button>
   <button id="full" type="button">FULLSCREEN</button>
 </header>
 <main><canvas id="screen" width="800" height="480" aria-label="CLAIM game screen"></canvas></main>
 <footer>
   <div><b>Join</b>: Z, Q, or A on a controller · <b>Play</b>: Enter, E, or START · <b>Move</b>: arrows, WASD, or the D-pad</div>
-  <div>Up to four players: each keyboard side and each controller takes the next free player. No sound yet.</div>
+  <div>Up to four players: each keyboard side and each controller takes the next free player. Sound starts with your first key, click or tap.</div>
   <div id="who"></div>
   <div id="err"></div>
 </footer>
@@ -179,6 +180,41 @@
     el.addEventListener('pointerdown', on);
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, off);
   }
+
+  // ── sound: the game's own mixer, pulled through an audio node. Browsers
+  // only allow it after a key, click or tap, so it starts on the first one.
+  let actx = null, gain = null;
+  let soundOn = true;
+  try { soundOn = localStorage.getItem('claim.sound') !== '0'; } catch (_) {}
+  const soundBtn = document.getElementById('sound');
+  function showSound() {
+    soundBtn.textContent = 'SOUND: ' + (soundOn ? 'ON' : 'OFF');
+    soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+  }
+  function startAudio() {
+    if (!ex) return;
+    if (actx) { actx.resume().catch(() => {}); return; }
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      ex.g_audio_rate(actx.sampleRate | 0);
+      const node = actx.createScriptProcessor(2048, 0, 1);
+      node.onaudioprocess = ev => {
+        const o = ev.outputBuffer.getChannelData(0);
+        try { o.set(new Float32Array(ex.memory.buffer, ex.g_audio(o.length), o.length)); } catch (_) { o.fill(0); }
+      };
+      gain = actx.createGain();
+      gain.gain.value = soundOn ? 1 : 0;
+      node.connect(gain).connect(actx.destination);
+    } catch (_) { actx = null; }
+  }
+  for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, startAudio, { passive: true });
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    try { localStorage.setItem('claim.sound', soundOn ? '1' : '0'); } catch (_) {}
+    if (gain) gain.gain.value = soundOn ? 1 : 0;
+    showSound();
+  });
+  showSound();
 
   // ── fullscreen ─────────────────────────────────────────────────────
   document.getElementById('full').addEventListener('click', () => {
