@@ -147,8 +147,9 @@
   // A standard-layout controller: buttons, the D-pad (12-15), its Home button (16).
   const PADMAP = [[0, B.FIRE], [1, B.FIRE2], [2, B.ALT], [3, B.ALT_PREV], [4, B.UNDO], [5, B.BOMB], [8, B.WORLDS], [9, B.START],
                   [12, B.UP], [13, B.DOWN], [14, B.LEFT], [15, B.RIGHT], [16, B.HOME]];
-  // Each game's save (SWARMFALL's is its own page's), and the console's settings.
-  const LS = { saves: ['swarmfall.save', 'claim.save'], saveAt: 'swarmfall.saveAt', volume: 'console.volume', music: 'console.music', sound: 'console.sound' };
+  // Each game's save (SWARMFALL's is its own page's), and the console's own
+  // (its settings and the achievements it has seen; volume / music: older pages').
+  const LS = { saves: ['swarmfall.save', 'claim.save'], saveAt: 'swarmfall.saveAt', console: 'console.save', volume: 'console.volume', music: 'console.music', sound: 'console.sound' };
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); return true; } catch (_) { return false; } },
@@ -193,11 +194,31 @@
       }
     }
   }
+  // The console's own save.
+  let keptConsole = null;
+  function handConsole() {
+    const b64 = store.get(LS.console);
+    if (!b64) return;
+    let bytes;
+    try { bytes = fromB64(b64); } catch (_) { return; }
+    mem().set(bytes, ex.c_inbox(bytes.length));
+    ex.c_console_set();
+    keptConsole = b64;
+  }
+  function keepConsole() {
+    const n = ex.c_console_len();
+    if (!n) return;
+    const p = ex.c_console_ptr();
+    const b64 = toB64(mem().slice(p, p + n));
+    if (b64 !== keptConsole && store.set(LS.console, b64)) keptConsole = b64;
+  }
   // Another tab (a game's own page, say) changed a save: take it, unless
-  // that game is running here.
+  // that game is running here. (The console's: its achievements are added.)
   addEventListener('storage', e => {
+    if (!ex || dead) return;
+    if (e.key === LS.console) { if (e.newValue && e.newValue !== keptConsole) handConsole(); return; }
     const g = LS.saves.indexOf(e.key);
-    if (g >= 0 && ex && !dead && ex.c_game() !== g) handSave(g);
+    if (g >= 0 && ex.c_game() !== g) handSave(g);
   });
   function saveNow() {
     if (!ex || dead) return;
@@ -324,7 +345,7 @@
     if (dk !== devKey) {
       devKey = dk;
       const kind = o => (!o ? 0 : o === 'k' ? (touchMode ? 2 : 1) : o === 'k2' ? 1 : 2);
-      ex.c_devices(kind(owners[0]), kind(owners[1]), kind(owners[2]), kind(owners[3]), plugged ? 1 : 0);
+      ex.c_devices(kind(owners[0]), kind(owners[1]), kind(owners[2]), kind(owners[3]), plugged ? 1 : 0, touchMode ? 1 : 0);
       const who = owners.map((o, p) => (o ? 'P' + (p + 1) + ': ' + name(o) : null)).filter(Boolean).join(' · ');
       $('status').textContent = who || 'Press a key or a button to play.';
     }
@@ -417,7 +438,7 @@
       for (let i = 0; i < n; i++) ev |= ex.c_step(b[0], b[1], b[2], b[3], i === n - 1 ? 1 : 0);
       blit();
       if (ev & 1) keepSaves();
-      if (ev & 2) { store.set(LS.volume, String(ex.c_volume())); store.set(LS.music, String(ex.c_music())); }
+      if (ev & 2) keepConsole();
     } catch (e) { die(e); }
   }
   (async () => {
@@ -429,6 +450,7 @@
       const vol = store.get(LS.volume);
       ex.c_init((Math.random() * 0xFFFFFFFF) >>> 0, Math.floor(Date.now() / 86400000),
                 vol === null ? 7 : Math.min(10, Number(vol) || 0), store.get(LS.music) === '0' ? 0 : 1);
+      handConsole();
       for (let g = 0; g < LS.saves.length; g++) handSave(g);
       $('status').textContent = 'Press a key or a button to play.';
       blit();
