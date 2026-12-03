@@ -227,7 +227,7 @@
   });
   function saveNow() {
     if (!ex || dead) return;
-    try { ex.c_save_now(); keepSaves(); } catch (_) {}
+    try { ex.c_save_now(); keepSaves(); keepConsole(); } catch (_) {}
   }
   addEventListener('pagehide', saveNow);
 
