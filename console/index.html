@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="The SWARMFALL console in your browser: its Home screen, settings and games, as the handheld runs them.">
+<title>SWARMFALL Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Chakra+Petch:wght@400;600&display=swap">
+<style>
+  /* The console: the shell's Home screen and every game, in one page. The
+     look is SWARMFALL's page's: its navy, gold and pilot cyan. */
+  :root {
+    --void: #04050f;
+    --navy: #0b1240;
+    --line: #2a3a8a;
+    --gold: #ffb800;
+    --cyan: #39e0ff;
+    --text: #e9ecff;
+    --dim: #9aa3d6;
+    --bad: #ff6b6b;
+    --font-display: "Silkscreen", "Courier New", monospace;
+    --font-body: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--void); color: var(--text); font: 15px/1.45 var(--font-body);
+         display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 8px;
+           padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+           border-bottom: 1px solid #141c4a; }
+  h1 { font-family: var(--font-display); font-weight: 400; font-size: 20px; letter-spacing: 0.06em; margin: 0; color: var(--gold); }
+  .status { color: var(--dim); font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status b { color: var(--cyan); font-weight: 600; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font: 600 13px var(--font-body); letter-spacing: 0.03em; text-transform: uppercase; color: var(--text);
+           background: var(--navy); border: 1px solid var(--line); padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--cyan); }
+  button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button.home { background: var(--gold); color: #1a1000; border-color: var(--gold); }
+  main { flex: 1; min-height: 0; display: grid; place-items: center; position: relative; padding: 10px; }
+  #stage { position: relative; aspect-ratio: 5 / 3; width: min(100%, calc((100dvh - 150px) * 5 / 3)); max-width: 100%;
+           background: #000; box-shadow: 0 0 0 1px #141c4a, 0 0 40px #0b124088; }
+  #stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; display: grid; place-items: center; }
+  #stage:fullscreen canvas { width: min(100vw, 100vh * 5 / 3); height: auto; }
+  canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  #fatal { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: #04050fdd; }
+  #fatal div { background: var(--navy); border: 2px solid var(--bad); padding: 18px 22px; max-width: 520px; }
+  footer { color: var(--dim); font-size: 12px; text-align: center; line-height: 1.7; padding-block: 2px 8px;
+           padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  footer b { color: var(--text); font-weight: 600; }
+  footer a { color: var(--cyan); }
+  @media (max-width: 600px) { h1 { font-size: 16px; } .status { display: none; } }
+  /* Touch controls (phones and tablets): SWARMFALL's page's. A D-pad bottom
+     left, A / B / X / Y bottom right, SELECT and START over them. */
+  #touch { position: fixed; inset: 0; pointer-events: none; z-index: 5; user-select: none; -webkit-user-select: none; }
+  #touch .tc { position: absolute; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  #tDpad { left: max(14px, env(safe-area-inset-left, 0px)); bottom: max(18px, env(safe-area-inset-bottom, 0px)); width: 150px; height: 150px;
+           border-radius: 50%; background: #141c4a99; border: 2px solid var(--line); }
+  #tDpad i { position: absolute; width: 44px; height: 44px; background: #2a3a8acc; border-radius: 8px; }
+  #tDpad i[data-d=U] { left: 53px; top: 8px; } #tDpad i[data-d=D] { left: 53px; bottom: 8px; }
+  #tDpad i[data-d=L] { left: 8px; top: 53px; } #tDpad i[data-d=R] { right: 8px; top: 53px; }
+  #tDpad i.on { background: var(--cyan); }
+  #tFace { right: max(14px, env(safe-area-inset-right, 0px)); bottom: max(18px, env(safe-area-inset-bottom, 0px)); width: 160px; height: 160px; }
+  .tb { position: absolute; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
+        font: 700 18px var(--font-body); color: var(--text); background: #2a3a8acc; border: 2px solid var(--line); }
+  .tb.on { background: var(--gold); color: #1a1000; }
+  #tFace [data-b=FIRE] { left: 52px; bottom: 0; } #tFace [data-b=FIRE2] { right: 0; top: 52px; }
+  #tFace [data-b=ALT] { left: 0; top: 52px; } #tFace [data-b=ALT_PREV] { left: 52px; top: 0; }
+  #tMeta { right: max(14px, env(safe-area-inset-right, 0px)); bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 172px); display: flex; gap: 8px; }
+  #tMeta2 { left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 162px); display: flex; gap: 8px; }
+  #tMeta .tb, #tMeta2 .tb { position: static; width: auto; height: 32px; border-radius: 16px; padding: 0 12px; font-size: 12px; letter-spacing: 0.05em; }
+  /* Fullscreen only (the bar's HOME is hidden then): HOME top left, leave top right. */
+  #tHome, #tExit { display: none; top: max(6px, env(safe-area-inset-top, 0px)); }
+  #tHome { left: max(6px, env(safe-area-inset-left, 0px)); }
+  #tExit { right: max(6px, env(safe-area-inset-right, 0px)); }
+  #tHome .tb, #tExit .tb { position: static; height: 34px; font-size: 13px; }
+  #tHome .tb { width: auto; border-radius: 17px; padding: 0 14px; border-color: var(--gold); }
+  #tExit .tb { width: 34px; font-size: 16px; }
+  body.fs #tHome, body.fs #tExit { display: block; }
+  /* On a touch screen: the game at the top, room under it for the controls
+     (upright), and no keyboard line. */
+  body.touch footer { display: none; }
+  @media (orientation: portrait) { body.touch main { place-items: start center; padding-bottom: 250px; } }
+  /* Fullscreen on a touch screen: the game fills it, the controls float over it. */
+  body.fs header, body.fs footer { display: none; }
+  body.fs #stage { position: fixed; inset: 0; z-index: 4; width: 100vw; height: 100dvh; max-width: none; aspect-ratio: auto;
+                   display: grid; place-items: center; box-shadow: none; }
+  body.fs #stage canvas { width: min(100vw, 100dvh * 5 / 3); height: auto; }
+  body.fs #touch .tc { opacity: 0.42; }
+  body.fs #touch .tb.on, body.fs #tDpad i.on { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CONSOLE</h1>
+  <div class="status" id="status">Loading the console…</div>
+  <div class="bar">
+    <button type="button" class="home" id="btnHome" title="The Home button: pause the game, settings, quit to Home (H)">Home</button>
+    <button type="button" id="btnSound" title="Sound on or off (M)">Sound: on</button>
+    <button type="button" id="btnFull" title="Fullscreen (F)">Fullscreen</button>
+  </div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="screen" width="800" height="480" aria-label="The console's screen"></canvas>
+    <div id="fatal" hidden><div>Something went wrong. Reload the page to start again: your saves up to the last second are kept.</div></div>
+  </div>
+</main>
+<footer>
+  <div><b>Menus</b>: arrows, Z or Enter to pick, X or Esc to go back · <b>Home button</b>: H or Home, a controller's BACK + START, or HOME above. Up to four players: each keyboard and controller takes the next free player.</div>
+  <div><b>SWARMFALL</b>: Z / X fire · A / S swap · Space bomb · 1 pause · 2 worlds · <b>CLAIM</b>: two on one keyboard, arrows + Z and WASD + Q; Enter or E plays</div>
+  <div>Saves stay in this browser (SWARMFALL's is the one <a href="../">its own page</a> uses). Sound starts with your first key, click or tap. Also on their own: <a href="../">SWARMFALL</a> · <a href="../claim/">CLAIM</a></div>
+</footer>
+<div id="touch" hidden aria-hidden="true">
+  <div class="tc" id="tDpad"><i data-d="U"></i><i data-d="D"></i><i data-d="L"></i><i data-d="R"></i></div>
+  <div class="tc" id="tFace"><div class="tb" data-b="ALT_PREV">Y</div><div class="tb" data-b="ALT">X</div><div class="tb" data-b="FIRE2">B</div><div class="tb" data-b="FIRE">A</div></div>
+  <div class="tc" id="tMeta"><div class="tb" data-b="WORLDS">SELECT</div><div class="tb" data-b="START">START</div></div>
+  <div class="tc" id="tMeta2"><div class="tb" data-b="BOMB">BOMB</div><div class="tb" data-b="UNDO">UNDO</div></div>
+  <div class="tc" id="tHome"><div class="tb" data-b="HOME">HOME</div></div>
+  <div class="tc" id="tExit"><div class="tb" id="tExitBtn" title="Leave fullscreen">✕</div></div>
+</div>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  // platform::Input bits (HOME is the console's own button).
+  const B = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, FIRE: 16, ALT: 32, START: 64, ALT_PREV: 128, FIRE2: 256, PAUSE: 512,
+              WORLDS: 1024, BOMB: 2048, UNDO: 4096, OK: 8192, HOME: 32768 };
+  // The menus and SWARMFALL: SWARMFALL's own page's keys.
+  const KEYS = {
+    ArrowLeft: B.LEFT, ArrowRight: B.RIGHT, ArrowUp: B.UP, ArrowDown: B.DOWN,
+    KeyZ: B.FIRE, KeyX: B.FIRE2, KeyA: B.ALT, KeyS: B.ALT_PREV,
+    Digit1: B.START, Enter: B.OK, NumpadEnter: B.OK, Space: B.BOMB, Digit2: B.WORLDS, Escape: B.PAUSE, KeyP: B.PAUSE, Backspace: B.UNDO,
+    Home: B.HOME, KeyH: B.HOME,
+  };
+  // CLAIM: two players on one keyboard, as on its own page.
+  const CLAIM = 1;
+  const CLAIM_KEYS = {
+    ArrowLeft: B.LEFT, ArrowRight: B.RIGHT, ArrowUp: B.UP, ArrowDown: B.DOWN,
+    KeyZ: B.FIRE, Space: B.FIRE, KeyX: B.FIRE2, Enter: B.START, NumpadEnter: B.START, Digit1: B.START, Escape: B.PAUSE, KeyP: B.PAUSE,
+    Home: B.HOME, KeyH: B.HOME,
+  };
+  const CLAIM_KEYS2 = { KeyA: B.LEFT, KeyD: B.RIGHT, KeyW: B.UP, KeyS: B.DOWN, KeyQ: B.FIRE, KeyE: B.START };
+  const GAME_KEYS = new Set([...Object.keys(KEYS), ...Object.keys(CLAIM_KEYS), ...Object.keys(CLAIM_KEYS2)]);
+  // A standard-layout controller: buttons, the D-pad (12-15), its Home button (16).
+  const PADMAP = [[0, B.FIRE], [1, B.FIRE2], [2, B.ALT], [3, B.ALT_PREV], [4, B.UNDO], [5, B.BOMB], [8, B.WORLDS], [9, B.START],
+                  [12, B.UP], [13, B.DOWN], [14, B.LEFT], [15, B.RIGHT], [16, B.HOME]];
+  // Each game's save (SWARMFALL's is its own page's), and the console's settings.
+  const LS = { saves: ['swarmfall.save', 'claim.save'], saveAt: 'swarmfall.saveAt', volume: 'console.volume', music: 'console.music', sound: 'console.sound' };
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (_) { return false; } },
+  };
+
+  const canvas = $('screen');
+  const ctx = canvas.getContext('2d');
+  let ex = null, dead = false, W = 800, H = 480;
+  function die(err) {
+    if (dead) return;
+    dead = true;
+    console.error(err);
+    $('fatal').hidden = false;
+    $('status').textContent = 'Stopped.';
+  }
+
+  // ── bytes ──────────────────────────────────────────────────────────
+  const toB64 = b => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+  const fromB64 = s => { const bin = atob(s); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return b; };
+  const mem = () => new Uint8Array(ex.memory.buffer);
+
+  // ── saves: in this browser, one per game ───────────────────────────
+  const kept = [null, null]; // each save as last stored (base64)
+  function handSave(g) {
+    const b64 = store.get(LS.saves[g]);
+    let bytes = new Uint8Array(0);
+    if (b64) { try { bytes = fromB64(b64); } catch (_) { return; } }
+    mem().set(bytes, ex.c_inbox(bytes.length));
+    ex.c_save_set(g);
+    kept[g] = b64;
+  }
+  function keepSaves() {
+    for (let g = 0; g < LS.saves.length; g++) {
+      const n = ex.c_save_len(g);
+      if (!n) continue;
+      const p = ex.c_save_ptr(g);
+      const b64 = toB64(mem().slice(p, p + n));
+      if (b64 === kept[g]) continue;
+      if (store.set(LS.saves[g], b64)) {
+        kept[g] = b64;
+        if (g === 0) store.set(LS.saveAt, String(Date.now()));
+      }
+    }
+  }
+  // Another tab (a game's own page, say) changed a save: take it, unless
+  // that game is running here.
+  addEventListener('storage', e => {
+    const g = LS.saves.indexOf(e.key);
+    if (g >= 0 && ex && !dead && ex.c_game() !== g) handSave(g);
+  });
+  function saveNow() {
+    if (!ex || dead) return;
+    try { ex.c_save_now(); keepSaves(); } catch (_) {}
+  }
+  addEventListener('pagehide', saveNow);
+
+  // ── keyboard ───────────────────────────────────────────────────────
+  const down = new Set(), tapped = new Set(); // (tapped: pressed since the last tick, held or not)
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyM') { if (!e.repeat) toggleSound(); return; }
+    if (e.code === 'KeyF') { if (!e.repeat) fullscreen(); return; }
+    if (!GAME_KEYS.has(e.code)) return;
+    e.preventDefault();
+    down.add(e.code);
+    tapped.add(e.code);
+  });
+  addEventListener('keyup', e => { down.delete(e.code); });
+  addEventListener('blur', () => { down.clear(); touchUp(); });
+  const keyBits = (map, held) => { let b = 0; for (const c of held) b |= map[c] || 0; return b; };
+
+  // ── touch: on-screen controls, playing as the keyboard's player ────
+  let touchBits = 0, touchTap = 0, touchMode = matchMedia('(pointer: coarse)').matches;
+  const fingers = new Map(); // pointer id -> buttons
+  const touchEl = $('touch');
+  function touchAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    if (!el || !touchEl.contains(el)) return 0;
+    const pad = el.closest('#tDpad');
+    if (pad) {
+      const r = pad.getBoundingClientRect();
+      const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+      const dead = r.width * 0.12;
+      let b = 0;
+      if (Math.abs(dx) > dead && Math.abs(dx) * 2.4 > Math.abs(dy)) b |= dx < 0 ? B.LEFT : B.RIGHT;
+      if (Math.abs(dy) > dead && Math.abs(dy) * 2.4 > Math.abs(dx)) b |= dy < 0 ? B.UP : B.DOWN;
+      return b;
+    }
+    const btn = el.closest('[data-b]');
+    return btn ? B[btn.dataset.b] : 0;
+  }
+  function touchSync() {
+    let b = 0;
+    for (const v of fingers.values()) b |= v;
+    touchTap |= b & ~touchBits;
+    touchBits = b;
+    for (const el of touchEl.querySelectorAll('[data-b]')) el.classList.toggle('on', (b & B[el.dataset.b]) !== 0);
+    const dirs = { U: B.UP, D: B.DOWN, L: B.LEFT, R: B.RIGHT };
+    for (const el of touchEl.querySelectorAll('[data-d]')) el.classList.toggle('on', (b & dirs[el.dataset.d]) !== 0);
+  }
+  function touchUp() { fingers.clear(); touchSync(); }
+  touchEl.addEventListener('pointerdown', e => { e.preventDefault(); fingers.set(e.pointerId, touchAt(e.clientX, e.clientY)); touchSync(); });
+  touchEl.addEventListener('pointermove', e => { if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, touchAt(e.clientX, e.clientY)); touchSync(); } });
+  for (const t of ['pointerup', 'pointercancel']) touchEl.addEventListener(t, e => { fingers.delete(e.pointerId); touchSync(); });
+  touchEl.addEventListener('contextmenu', e => e.preventDefault());
+  $('tExitBtn').addEventListener('pointerup', () => fullscreen());
+  function showTouch() {
+    document.body.classList.toggle('touch', touchMode);
+    touchEl.hidden = !touchMode;
+  }
+  addEventListener('touchstart', () => { if (!touchMode) { touchMode = true; showTouch(); } }, { passive: true });
+  showTouch();
+
+  // ── controllers ────────────────────────────────────────────────────
+  // Each one's buttons now (null: none in that slot). BACK + START
+  // together is the Home button too; while CLAIM is played, B paints too.
+  function readPads(claim) {
+    const out = [];
+    const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (let i = 0; i < gps.length; i++) {
+      const gp = gps[i];
+      if (!gp || !gp.connected) { out[i] = null; continue; }
+      let bits = 0;
+      for (const [k, b] of PADMAP) if (gp.buttons[k] && gp.buttons[k].pressed) bits |= b;
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (ax < -0.5) bits |= B.LEFT;
+      if (ax > 0.5) bits |= B.RIGHT;
+      if (ay < -0.5) bits |= B.UP;
+      if (ay > 0.5) bits |= B.DOWN;
+      const chord = B.WORLDS | B.START;
+      if ((bits & chord) === chord) bits = (bits & ~chord) | B.HOME;
+      if (claim && bits & B.FIRE2) bits |= B.FIRE;
+      out[i] = bits;
+    }
+    return out;
+  }
+
+  // ── devices → players ──────────────────────────────────────────────
+  // A device's first press takes the lowest free player, and keeps it
+  // (across games) until it's gone: a controller unplugged, or CLAIM's
+  // second keyboard side when CLAIM is closed.
+  const owners = [null, null, null, null]; // 'k' (keyboard + touch), 'k2' (WASD, CLAIM), 'p' + controller index
+  const last = {};
+  let devKey = '', homeTap = false;
+  const name = d => (d === 'k' ? (touchMode ? 'touch' : 'keyboard') : d === 'k2' ? 'keyboard WASD' : 'controller ' + (+d.slice(1) + 1));
+  function inputs() {
+    const game = ex.c_game(), playing = ex.c_playing() === 1;
+    const claim = game === CLAIM && playing;
+    const held = new Set([...down, ...tapped]);
+    tapped.clear();
+    const dev = { k: keyBits(claim ? CLAIM_KEYS : KEYS, held) | touchBits | touchTap };
+    touchTap = 0;
+    if (claim) dev.k2 = keyBits(CLAIM_KEYS2, held);
+    readPads(claim).forEach((b, i) => { if (b !== null) dev['p' + i] = b; });
+    for (let p = 0; p < owners.length; p++) {
+      const o = owners[p];
+      if (o && !(o in dev) && !(o === 'k2' && game === CLAIM)) owners[p] = null;
+    }
+    for (const [d, b] of Object.entries(dev)) {
+      const fresh = b & ~(last[d] || 0);
+      last[d] = b;
+      if (fresh && !owners.includes(d)) {
+        const p = owners.indexOf(null);
+        if (p >= 0) owners[p] = d;
+      }
+    }
+    const bits = owners.map(o => (o && dev[o]) || 0);
+    if (homeTap) { bits[0] |= B.HOME; homeTap = false; }
+    // Who plays on what: the games' on-screen button names follow (touch
+    // is named like a controller: A / B / X / Y).
+    const plugged = Object.keys(dev).some(d => d[0] === 'p') || touchMode;
+    const dk = owners.join(',') + plugged + touchMode;
+    if (dk !== devKey) {
+      devKey = dk;
+      const kind = o => (!o ? 0 : o === 'k' ? (touchMode ? 2 : 1) : o === 'k2' ? 1 : 2);
+      ex.c_devices(kind(owners[0]), kind(owners[1]), kind(owners[2]), kind(owners[3]), plugged ? 1 : 0);
+      const who = owners.map((o, p) => (o ? 'P' + (p + 1) + ': ' + name(o) : null)).filter(Boolean).join(' · ');
+      $('status').textContent = who || 'Press a key or a button to play.';
+    }
+    return bits;
+  }
+  $('btnHome').addEventListener('click', e => { homeTap = true; e.currentTarget.blur(); });
+
+  // ── sound: the console's mixer, pulled through an audio node. Browsers
+  // allow it only after a key, click or tap, so it starts on the first one.
+  let actx = null, gain = null, soundOn = store.get(LS.sound) !== '0';
+  function showSound() { $('btnSound').textContent = 'Sound: ' + (soundOn ? 'on' : 'off'); }
+  function startAudio() {
+    if (!ex || dead) return;
+    if (actx) { if (actx.state !== 'running' && !document.hidden) actx.resume().catch(() => {}); return; }
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      ex.c_audio_rate(actx.sampleRate | 0);
+      const node = actx.createScriptProcessor(2048, 0, 1);
+      node.onaudioprocess = ev => {
+        const o = ev.outputBuffer.getChannelData(0);
+        if (!ex || dead) { o.fill(0); return; }
+        try { o.set(new Float32Array(ex.memory.buffer, ex.c_audio(o.length), o.length)); } catch (e) { o.fill(0); die(e); }
+      };
+      gain = actx.createGain();
+      gain.gain.value = soundOn ? 1 : 0;
+      node.connect(gain).connect(actx.destination);
+    } catch (_) { actx = null; }
+  }
+  for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, startAudio, { passive: true });
+  function toggleSound() {
+    soundOn = !soundOn;
+    store.set(LS.sound, soundOn ? '1' : '0');
+    if (gain) gain.gain.value = soundOn ? 1 : 0;
+    showSound();
+  }
+  $('btnSound').addEventListener('click', e => { toggleSound(); e.currentTarget.blur(); });
+  showSound();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { saveNow(); if (actx) actx.suspend().catch(() => {}); }
+    else if (actx) actx.resume().catch(() => {});
+  });
+
+  // ── fullscreen ─────────────────────────────────────────────────────
+  function fullscreen() {
+    if (touchMode) {
+      // Touch: the whole page, the game filling it under the controls
+      // (where the browser won't, e.g. an iPhone, the game still fills it).
+      const de = document.documentElement;
+      if (!document.body.classList.contains('fs')) {
+        document.body.classList.add('fs');
+        if (de.requestFullscreen) de.requestFullscreen().catch(() => {});
+      } else {
+        document.body.classList.remove('fs');
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      }
+      return;
+    }
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    const s = $('stage');
+    if (s.requestFullscreen) s.requestFullscreen().catch(() => {});
+  }
+  $('btnFull').addEventListener('click', e => { fullscreen(); e.currentTarget.blur(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('fs'); });
+
+  // ── the console ────────────────────────────────────────────────────
+  let image = null, imageBuf = null, imagePtr = 0;
+  function blit() {
+    // (Home and each game draw on their own display: look again each time.)
+    const ptr = ex.c_screen();
+    if (!image || imageBuf !== ex.memory.buffer || imagePtr !== ptr) {
+      imageBuf = ex.memory.buffer;
+      imagePtr = ptr;
+      image = new ImageData(new Uint8ClampedArray(imageBuf, ptr, W * H * 4), W, H);
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  const TICK = 1000 / 60;
+  let acc = 0, then = 0;
+  function frame(now) {
+    if (dead) return;
+    requestAnimationFrame(frame);
+    acc += Math.min(now - (then || now), 100);
+    then = now;
+    let n = 0;
+    while (acc >= TICK && n < 4) { acc -= TICK; n++; }
+    if (!n) return;
+    try {
+      const b = inputs();
+      let ev = 0;
+      for (let i = 0; i < n; i++) ev |= ex.c_step(b[0], b[1], b[2], b[3], i === n - 1 ? 1 : 0);
+      blit();
+      if (ev & 1) keepSaves();
+      if (ev & 2) { store.set(LS.volume, String(ex.c_volume())); store.set(LS.music, String(ex.c_music())); }
+    } catch (e) { die(e); }
+  }
+  (async () => {
+    try {
+      const bytes = await (await fetch('console.wasm')).arrayBuffer();
+      ex = (await WebAssembly.instantiate(bytes, {})).instance.exports;
+      W = ex.c_width(); H = ex.c_height();
+      canvas.width = W; canvas.height = H;
+      const vol = store.get(LS.volume);
+      ex.c_init((Math.random() * 0xFFFFFFFF) >>> 0, Math.floor(Date.now() / 86400000),
+                vol === null ? 7 : Math.min(10, Number(vol) || 0), store.get(LS.music) === '0' ? 0 : 1);
+      for (let g = 0; g < LS.saves.length; g++) handSave(g);
+      $('status').textContent = 'Press a key or a button to play.';
+      blit();
+      requestAnimationFrame(frame);
+    } catch (e) {
+      die(e);
+      $('fatal').querySelector('div').textContent = 'The console could not start: ' + e;
+    }
+  })();
+})();
+</script>
+</body>
+</html>
