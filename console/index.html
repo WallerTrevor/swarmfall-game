@@ -124,9 +124,9 @@
 </main>
 <footer>
   <div><b>Menus</b>: arrows, Z or Enter to pick, X or Esc to go back · <b>Home button</b>: H or Home, a controller's BACK + START, or HOME above. Up to four players: each keyboard and controller takes the next free player.</div>
-  <div><b>SWARMFALL</b>: Z / X fire · A / S swap · Space bomb · 1 pause · 2 worlds · <b>CLAIM</b>, <b>LAMPLIGHTERS</b>: two on one keyboard, arrows + Z and WASD + Q (in LAMPLIGHTERS ↑ and W jump too); Enter or E plays</div>
+  <div><b>SWARMFALL</b>: Z / X fire · A / S swap · Space bomb · 1 pause · 2 worlds · <b>CLAIM</b>: two on one keyboard, arrows + Z and WASD + Q (Z, Space and Q boost); Enter or E plays · <b>SUNWARD</b>: arrows move · Z build (hold to drag) · X clear · A / S tool · Enter plays, and opens the city report</div>
   <div id="netHelp"><b>Play together</b> (each on their own computer or phone): PLAY TOGETHER on Home opens a room; send its link to the others. Whoever opened it picks the game.</div>
-  <div>Saves stay in this browser (SWARMFALL's is the one <a href="../">its own page</a> uses). Sound starts with your first key, click or tap. Also on their own: <a href="../">SWARMFALL</a> · <a href="../claim/">CLAIM</a> · <a href="../lamplighters/">LAMPLIGHTERS</a></div>
+  <div>Saves stay in this browser (SWARMFALL's is the one <a href="../">its own page</a> uses). Sound starts with your first key, click or tap. Also on their own: <a href="../">SWARMFALL</a> · <a href="../claim/">CLAIM</a> · <a href="../sunward/">SUNWARD</a></div>
 </footer>
 <div id="touch" hidden aria-hidden="true">
   <div class="tc" id="tDpad"><i data-d="U"></i><i data-d="D"></i><i data-d="L"></i><i data-d="R"></i></div>
@@ -150,9 +150,9 @@
     Digit1: B.START, Enter: B.OK, NumpadEnter: B.OK, Space: B.BOMB, Digit2: B.WORLDS, Escape: B.PAUSE, KeyP: B.PAUSE, Backspace: B.UNDO,
     Home: B.HOME, KeyH: B.HOME,
   };
-  // CLAIM and LAMPLIGHTERS: two players on one keyboard, as on their own
-  // pages (LAMPLIGHTERS: up jumps too).
-  const CLAIM = 1, LAMP = 2;
+  // CLAIM: two players on one keyboard, as on its own page. (SUNWARD has
+  // the menus' keys: arrows, Z build, X clear, A / S tool, Enter.)
+  const CLAIM = 1;
   const CLAIM_KEYS = {
     ArrowLeft: B.LEFT, ArrowRight: B.RIGHT, ArrowUp: B.UP, ArrowDown: B.DOWN,
     KeyZ: B.FIRE, Space: B.FIRE, KeyX: B.FIRE2, Enter: B.START, NumpadEnter: B.START, Digit1: B.START, Escape: B.PAUSE, KeyP: B.PAUSE,
@@ -161,7 +161,6 @@
   const CLAIM_KEYS2 = { KeyA: B.LEFT, KeyD: B.RIGHT, KeyW: B.UP, KeyS: B.DOWN, KeyQ: B.FIRE, KeyE: B.START };
   const TWO_KEYS = {
     [CLAIM]: [CLAIM_KEYS, CLAIM_KEYS2],
-    [LAMP]: [{ ...CLAIM_KEYS, ArrowUp: B.FIRE }, { ...CLAIM_KEYS2, KeyW: B.FIRE }],
   };
   const GAME_KEYS = new Set([...Object.keys(KEYS), ...Object.keys(CLAIM_KEYS), ...Object.keys(CLAIM_KEYS2)]);
   // A standard-layout controller: buttons, the D-pad (12-15), its Home button (16).
@@ -169,7 +168,7 @@
                   [12, B.UP], [13, B.DOWN], [14, B.LEFT], [15, B.RIGHT], [16, B.HOME]];
   // Each game's save (SWARMFALL's is its own page's), and the console's own
   // (its settings and the achievements it has seen; volume / music: older pages').
-  const LS = { saves: ['swarmfall.save', 'claim.save', 'lamplighters.save'], saveAt: 'swarmfall.saveAt', console: 'console.save', volume: 'console.volume', music: 'console.music', sound: 'console.sound' };
+  const LS = { saves: ['swarmfall.save', 'claim.save', 'sunward.save'], saveAt: 'swarmfall.saveAt', console: 'console.save', volume: 'console.volume', music: 'console.music', sound: 'console.sound' };
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); return true; } catch (_) { return false; } },
@@ -307,7 +306,7 @@
 
   // ── controllers ────────────────────────────────────────────────────
   // Each one's buttons now (null: none in that slot). BACK + START
-  // together is the Home button too; while CLAIM is played, B paints too.
+  // together is the Home button too; while CLAIM is played, B is A too.
   function readPads(claim) {
     const out = [];
     const gps = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -332,8 +331,8 @@
   // ── devices → players ──────────────────────────────────────────────
   // A device's first press takes the lowest free player, and keeps it
   // (across games) until it's gone: a controller unplugged, or the second
-  // keyboard side when its game (CLAIM, LAMPLIGHTERS) is closed.
-  const owners = [null, null, null, null]; // 'k' (keyboard + touch), 'k2' (WASD: CLAIM, LAMPLIGHTERS), 'p' + controller index
+  // keyboard side when its game (CLAIM) is closed.
+  const owners = [null, null, null, null]; // 'k' (keyboard + touch), 'k2' (WASD: CLAIM), 'p' + controller index
   const last = {};
   let devKey = '', homeTap = false;
   const name = d => (d === 'k' ? (touchMode ? 'touch' : 'keyboard') : d === 'k2' ? 'keyboard WASD' : 'controller ' + (+d.slice(1) + 1));

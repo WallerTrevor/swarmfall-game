@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="SUNWARD (working title): build a city that runs on sun and wind. No cars: people walk, bike and ride trams. A four-player co-op city builder for the SWARMFALL console, in your browser.">
+<title>SUNWARD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Chakra+Petch:wght@400;600&display=swap">
+<style>
+  /* The generic game page: any console game built with the web host's
+     g_* exports runs here. The look is SWARMFALL's page's. */
+  :root {
+    --void: #04050f;
+    --navy: #0b1240;
+    --line: #2a3a8a;
+    --gold: #ffb800;
+    --cyan: #39e0ff;
+    --text: #e9ecff;
+    --dim: #9aa3d6;
+    --bad: #ff6b6b;
+    --font-display: "Silkscreen", "Courier New", monospace;
+    --font-body: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--void); color: var(--text); font-family: var(--font-body); }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; flex-wrap: wrap; }
+  h1 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 22px; letter-spacing: 4px; color: var(--gold); }
+  .sub { color: var(--dim); font-size: 13px; }
+  .sub a { color: var(--cyan); }
+  .spacer { flex: 1; }
+  button { font: 600 13px var(--font-body); color: var(--text); background: var(--navy); border: 1px solid var(--line);
+           padding: 7px 12px; border-radius: 3px; cursor: pointer; letter-spacing: 1px; }
+  button:hover, button:focus-visible { border-color: var(--cyan); outline: none; }
+  main { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px; }
+  canvas { width: 100%; max-width: 1600px; max-height: 100%; aspect-ratio: 5 / 3; object-fit: contain;
+           image-rendering: pixelated; border: 1px solid var(--line); background: #000; }
+  footer { padding: 8px 16px 12px; color: var(--dim); font-size: 13px; text-align: center; line-height: 1.6; }
+  footer b { color: var(--text); font-weight: 600; }
+  footer a { color: var(--cyan); }
+  #who { color: var(--cyan); }
+  #err { color: var(--bad); }
+  /* Touch controls: a D-pad, and A (build), B (clear), X (tool), START. */
+  #touch { position: fixed; inset: auto 0 0 0; height: 0; pointer-events: none; }
+  #touch[hidden] { display: none; }
+  .tb { position: fixed; pointer-events: auto; width: 64px; height: 64px; border-radius: 50%;
+        background: rgba(11, 18, 64, 0.55); border: 2px solid rgba(57, 224, 255, 0.55); color: var(--text);
+        font: 600 15px var(--font-body); display: flex; align-items: center; justify-content: center;
+        user-select: none; -webkit-user-select: none; touch-action: none; }
+  .tb.on { background: rgba(57, 224, 255, 0.45); }
+  #tA { width: 80px; height: 80px; right: 20px; bottom: 70px; border-color: rgba(255, 184, 0, 0.75); }
+  #tB { width: 60px; height: 60px; right: 112px; bottom: 50px; }
+  #tX { width: 56px; height: 56px; right: 94px; bottom: 140px; }
+  #tS { width: 76px; height: 34px; border-radius: 17px; right: 20px; bottom: 16px; font-size: 12px; }
+  #tU { left: 86px; bottom: 140px; } #tD { left: 86px; bottom: 16px; }
+  #tL { left: 24px; bottom: 78px; }  #tR { left: 148px; bottom: 78px; }
+  /* A phone: just the game and the buttons. The game fills what's left,
+     kept clear of the buttons (beside it in landscape, under it upright). */
+  body.touch header { padding: 6px 12px; }
+  body.touch .sub, body.touch footer { display: none; }
+  body.touch main { padding: 0 0 6px; }
+  body.touch canvas { width: 100%; height: 100%; max-width: none; aspect-ratio: auto; border: none; background: transparent; }
+  @media (orientation: landscape) { body.touch main { padding: 0 222px 6px; } }
+  @media (orientation: portrait) { body.touch main { padding-bottom: 230px; } body.touch canvas { object-position: 50% 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>SUNWARD</h1>
+  <span class="sub">Build a city that runs on sun and wind. No cars: people walk, bike and ride trams. A co-op city builder (an early prototype, working title) for the <a href="../console/">SWARMFALL console</a>.</span>
+  <span class="spacer"></span>
+  <button id="sound" type="button" aria-pressed="true">SOUND: ON</button>
+  <button id="full" type="button">FULLSCREEN</button>
+</header>
+<main><canvas id="screen" width="800" height="480" aria-label="SUNWARD game screen"></canvas></main>
+<footer>
+  <div><b>Join</b>: Z, or A on a controller · <b>Play</b> and <b>city report</b>: Enter or START · <b>Move</b>: arrows or the D-pad · <b>Build</b>: Z or A (hold it to keep building as you move) · <b>Clear</b>: X or B · <b>Tool</b>: the A and S keys, or X and Y (or the shoulder buttons)</div>
+  <div>Lay paths and tram lines, zone homes, shops and workshops, and keep the lights on with solar panels, wind turbines and batteries (power bought from outside costs money, and isn't clean). Homes grow when shops and jobs are a short walk, or a tram ride, away.</div>
+  <div>Up to four players build together: the keyboard and each controller take the next free player. Your city is kept in this browser, and the <a href="../console/">console</a> page builds the same one. Sound starts with your first key, click or tap.</div>
+  <div id="who"></div>
+  <div id="err"></div>
+</footer>
+<div id="touch" hidden>
+  <div class="tb" id="tU" data-b="UP">▲</div>
+  <div class="tb" id="tD" data-b="DOWN">▼</div>
+  <div class="tb" id="tL" data-b="LEFT">◀</div>
+  <div class="tb" id="tR" data-b="RIGHT">▶</div>
+  <div class="tb" id="tA" data-b="A">A</div>
+  <div class="tb" id="tB" data-b="B">B</div>
+  <div class="tb" id="tX" data-b="X">X</div>
+  <div class="tb" id="tS" data-b="START">START</div>
+</div>
+<script>
+(() => {
+  'use strict';
+  // platform::Input bits: A builds (FIRE), B clears (FIRE2), X / Y change
+  // the tool (ALT, ALT_PREV).
+  const BIT = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, A: 16, X: 32, START: 64, Y: 128, B: 256 };
+  const PLAYERS = 4;
+  // The keyboard: one player (the arrows move the cursor).
+  const KEYSETS = [
+    { id: 'k0', name: 'keyboard', map: { ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', ArrowUp: 'UP', ArrowDown: 'DOWN',
+      KeyZ: 'A', Space: 'A', KeyX: 'B', KeyA: 'X', KeyS: 'Y', Enter: 'START', NumpadEnter: 'START' } },
+  ];
+  // The city, kept in this browser (the console page keeps it under the
+  // same name).
+  const SAVE = 'sunward.save';
+  const canvas = document.getElementById('screen');
+  const ctx = canvas.getContext('2d');
+  const err = document.getElementById('err');
+  const who = document.getElementById('who');
+  let ex = null, W = 800, H = 480, image = null, imageBuf = null;
+
+  // ── devices → players ──────────────────────────────────────────────
+  const down = new Set();
+  let touchBits = 0;
+  const last = {};               // device id → its bits last frame
+  const owner = new Array(PLAYERS).fill(null); // player → device id
+  const names = {};
+  addEventListener('keydown', e => {
+    if (KEYSETS.some(k => k.map[e.code])) { down.add(e.code); e.preventDefault(); }
+  });
+  addEventListener('keyup', e => { down.delete(e.code); });
+  addEventListener('blur', () => down.clear());
+
+  function padBits(p) {
+    const b = i => p.buttons[i] && p.buttons[i].pressed;
+    const [x, y] = [p.axes[0] || 0, p.axes[1] || 0];
+    let bits = 0;
+    if (b(14) || x < -0.5) bits |= BIT.LEFT;
+    if (b(15) || x > 0.5) bits |= BIT.RIGHT;
+    if (b(12) || y < -0.5) bits |= BIT.UP;
+    if (b(13) || y > 0.5) bits |= BIT.DOWN;
+    if (b(0)) bits |= BIT.A;
+    if (b(1)) bits |= BIT.B;
+    if (b(2) || b(5)) bits |= BIT.X;
+    if (b(3) || b(4)) bits |= BIT.Y;
+    if (b(9)) bits |= BIT.START;
+    return bits;
+  }
+
+  function devices() {
+    const out = [];
+    for (const k of KEYSETS) {
+      let bits = 0;
+      for (const code of down) if (k.map[code]) bits |= BIT[k.map[code]];
+      out.push([k.id, bits, k.name]);
+    }
+    for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) {
+      if (p) out.push(['p' + p.index, padBits(p), 'controller ' + (p.index + 1)]);
+    }
+    out.push(['t', touchBits, 'touch']);
+    return out;
+  }
+
+  // The game names its buttons as the keyboard's keys while anyone plays on
+  // the keyboard (or, before anyone has, when no controller or touch is
+  // about), else as a controller's (the touch buttons are named alike).
+  let keysShown = -1;
+  function showKeys(devs) {
+    const nobody = owner.every(d => d === null);
+    const other = devs.some(([id]) => id[0] === 'p') || !touch.hidden;
+    const keys = nobody ? !other : owner.some(d => d && d[0] === 'k');
+    if (+keys !== keysShown) { keysShown = +keys; ex.g_keys(keysShown); }
+  }
+
+  // This frame's inputs. A device's first press takes the lowest free
+  // player (and counts: an A that takes a player also joins the game).
+  function inputs() {
+    const bits = [0, 0, 0, 0];
+    let changed = false;
+    const devs = devices();
+    for (const [id, b, name] of devs) {
+      const fresh = b & ~(last[id] || 0);
+      last[id] = b;
+      let p = owner.indexOf(id);
+      if (p < 0 && fresh) {
+        p = owner.indexOf(null);
+        if (p >= 0) { owner[p] = id; names[id] = name; changed = true; }
+      }
+      if (p >= 0) bits[p] = b;
+    }
+    if (changed) {
+      who.textContent = owner.map((d, p) => d ? 'P' + (p + 1) + ': ' + names[d] : null).filter(Boolean).join(' · ');
+    }
+    showKeys(devs);
+    return bits;
+  }
+
+  // ── touch ──────────────────────────────────────────────────────────
+  const touch = document.getElementById('touch');
+  if (matchMedia('(pointer: coarse)').matches) { touch.hidden = false; document.body.classList.add('touch'); }
+  addEventListener('touchstart', () => { touch.hidden = false; document.body.classList.add('touch'); }, { once: true, passive: true });
+  for (const el of touch.querySelectorAll('.tb')) {
+    const bit = BIT[el.dataset.b];
+    const on = e => {
+      e.preventDefault();
+      // (Keep this finger's events here even if it slides off; not every
+      // browser allows it, and the button works without.)
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.classList.add('on');
+      touchBits |= bit;
+    };
+    const off = e => { el.classList.remove('on'); touchBits &= ~bit; };
+    el.addEventListener('pointerdown', on);
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, off);
+  }
+
+  // ── the city, kept: read at the start, written now and then and when
+  // the page is hidden or closed (only when it changed).
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (_) { return false; } },
+  };
+  const toB64 = b => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+  const fromB64 = s => { const bin = atob(s); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return b; };
+  let kept = null;
+  function keep() {
+    if (!ex) return;
+    try {
+      const n = ex.g_save();
+      if (!n) return;
+      const at = ex.g_save_ptr();
+      const b64 = toB64(new Uint8Array(ex.memory.buffer, at, n));
+      if (b64 !== kept && store.set(SAVE, b64)) kept = b64;
+    } catch (_) {}
+  }
+  setInterval(keep, 15000);
+  addEventListener('pagehide', keep);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });
+
+  // ── sound: the game's own mixer, pulled through an audio node. Browsers
+  // only allow it after a key, click or tap, so it starts on the first one.
+  let actx = null, gain = null;
+  let soundOn = store.get('sunward.sound') !== '0';
+  const soundBtn = document.getElementById('sound');
+  function showSound() {
+    soundBtn.textContent = 'SOUND: ' + (soundOn ? 'ON' : 'OFF');
+    soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
+  }
+  function startAudio() {
+    if (!ex) return;
+    if (actx) { actx.resume().catch(() => {}); return; }
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      ex.g_audio_rate(actx.sampleRate | 0);
+      const node = actx.createScriptProcessor(2048, 0, 1);
+      node.onaudioprocess = ev => {
+        const o = ev.outputBuffer.getChannelData(0);
+        try { o.set(new Float32Array(ex.memory.buffer, ex.g_audio(o.length), o.length)); } catch (_) { o.fill(0); }
+      };
+      gain = actx.createGain();
+      gain.gain.value = soundOn ? 1 : 0;
+      node.connect(gain).connect(actx.destination);
+    } catch (_) { actx = null; }
+  }
+  for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, startAudio, { passive: true });
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    store.set('sunward.sound', soundOn ? '1' : '0');
+    if (gain) gain.gain.value = soundOn ? 1 : 0;
+    showSound();
+    soundBtn.blur();
+  });
+  showSound();
+
+  // ── fullscreen ─────────────────────────────────────────────────────
+  document.getElementById('full').addEventListener('click', e => {
+    const el = document.documentElement;
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    e.currentTarget.blur();
+  });
+
+  // ── the game ───────────────────────────────────────────────────────
+  function blit() {
+    const ptr = ex.g_screen();
+    if (!image || imageBuf !== ex.memory.buffer) {
+      imageBuf = ex.memory.buffer;
+      image = new ImageData(new Uint8ClampedArray(imageBuf, ptr, W * H * 4), W, H);
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  let acc = 0, then = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    acc += Math.min(now - (then || now), 100);
+    then = now;
+    const tick = 1000 / 60;
+    let n = 0;
+    while (acc >= tick && n < 4) { acc -= tick; n++; }
+    if (!n) return;
+    const b = inputs();
+    for (let i = 0; i < n; i++) ex.g_step(b[0], b[1], b[2], b[3], i === n - 1 ? 1 : 0);
+    blit();
+  }
+  (async () => {
+    try {
+      const bytes = await (await fetch('sunward.wasm')).arrayBuffer();
+      ex = (await WebAssembly.instantiate(bytes, {})).instance.exports;
+      W = ex.g_width(); H = ex.g_height();
+      canvas.width = W; canvas.height = H;
+      // The city kept here, if there is one.
+      const b64 = store.get(SAVE);
+      if (b64) {
+        try {
+          const save = fromB64(b64);
+          // (Room first: making it may grow the memory.)
+          const at = ex.g_buf(save.length);
+          new Uint8Array(ex.memory.buffer, at, save.length).set(save);
+          kept = b64;
+        } catch (_) {}
+      }
+      ex.g_init((Math.random() * 0x7fffffff) >>> 0);
+      showKeys(devices());
+      ex.g_step(0, 0, 0, 0, 1);
+      blit();
+      requestAnimationFrame(frame);
+    } catch (e) {
+      err.textContent = 'The game could not start: ' + e;
+    }
+  })();
+})();
+</script>
+</body>
+</html>
