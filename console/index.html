@@ -42,6 +42,16 @@
   main { flex: 1; min-height: 0; display: grid; place-items: center; position: relative; padding: 10px; }
   #stage { position: relative; aspect-ratio: 5 / 3; width: min(100%, calc((100dvh - 150px) * 5 / 3)); max-width: 100%;
            background: #000; box-shadow: 0 0 0 1px #141c4a, 0 0 40px #0b124088; }
+  body.net #stage { width: min(100%, calc((100dvh - 190px) * 5 / 3)); }
+  /* Playing together: the room's link, under the header. */
+  #netbar { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding-block: 6px; font-size: 13px; color: var(--dim);
+            padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+            background: var(--navy); border-bottom: 1px solid var(--line); }
+  #netText b { color: var(--cyan); font-weight: 600; }
+  #netShare { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #netLink { font: 13px var(--font-body); color: var(--text); background: var(--void); border: 1px solid var(--line);
+             padding: 4px 8px; width: min(360px, 62vw); }
+  body.fs #netbar { display: none; }
   #stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; display: grid; place-items: center; }
   #stage:fullscreen canvas { width: min(100vw, 100vh * 5 / 3); height: auto; }
   canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
@@ -102,6 +112,10 @@
     <button type="button" id="btnFull" title="Fullscreen (F)">Fullscreen</button>
   </div>
 </header>
+<div id="netbar" hidden>
+  <span id="netText">Playing together.</span>
+  <span id="netShare" hidden>Others join with this link: <input id="netLink" readonly aria-label="The room's link"> <button type="button" id="btnCopy">Copy</button></span>
+</div>
 <main>
   <div id="stage">
     <canvas id="screen" width="800" height="480" aria-label="The console's screen"></canvas>
@@ -111,6 +125,7 @@
 <footer>
   <div><b>Menus</b>: arrows, Z or Enter to pick, X or Esc to go back · <b>Home button</b>: H or Home, a controller's BACK + START, or HOME above. Up to four players: each keyboard and controller takes the next free player.</div>
   <div><b>SWARMFALL</b>: Z / X fire · A / S swap · Space bomb · 1 pause · 2 worlds · <b>CLAIM</b>, <b>LAMPLIGHTERS</b>: two on one keyboard, arrows + Z and WASD + Q (in LAMPLIGHTERS ↑ and W jump too); Enter or E plays</div>
+  <div id="netHelp"><b>Play together</b> (each on their own computer or phone): PLAY TOGETHER on Home opens a room; send its link to the others. Whoever opened it picks the game.</div>
   <div>Saves stay in this browser (SWARMFALL's is the one <a href="../">its own page</a> uses). Sound starts with your first key, click or tap. Also on their own: <a href="../">SWARMFALL</a> · <a href="../claim/">CLAIM</a> · <a href="../lamplighters/">LAMPLIGHTERS</a></div>
 </footer>
 <div id="touch" hidden aria-hidden="true">
@@ -182,7 +197,8 @@
     const b64 = store.get(LS.saves[g]);
     let bytes = new Uint8Array(0);
     if (b64) { try { bytes = fromB64(b64); } catch (_) { return; } }
-    mem().set(bytes, ex.c_inbox(bytes.length));
+    const at = ex.c_inbox(bytes.length);
+    mem().set(bytes, at);
     ex.c_save_set(g);
     kept[g] = b64;
   }
@@ -206,7 +222,8 @@
     if (!b64) return;
     let bytes;
     try { bytes = fromB64(b64); } catch (_) { return; }
-    mem().set(bytes, ex.c_inbox(bytes.length));
+    const at = ex.c_inbox(bytes.length);
+    mem().set(bytes, at);
     ex.c_console_set();
     keptConsole = b64;
   }
@@ -415,6 +432,195 @@
   $('btnFull').addEventListener('click', e => { fullscreen(); e.currentTarget.blur(); });
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('fs'); });
 
+  // ── playing together: consoles in other browsers (PeerJS) ──────────
+  // The page that opens a room is its hub ("swconsole-<code>"): the others
+  // connect to it, and it passes every packet on to all of them, so each
+  // console hears every other (the room's packets are made for broadcast).
+  // The hub's console has the lowest id, so it hosts: it picks the games.
+  // "#join-<code>" on the page's address joins that room. (Inside Claude
+  // the page can't reach other computers: playing together is the GitHub
+  // Pages version's.)
+  const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+  const IN_CLAUDE = !!(window.claude && typeof window.claude.use === 'function');
+  const MAX_OTHERS = 7, INBOX_MAX = 2000;
+  // role: '', 'hub' or 'guest'; live: the console's been in the room.
+  const net = { role: '', live: false, code: '', peer: null, conns: new Map(), inbox: [] };
+  const joinCode = () => { const m = /^#join-([a-z0-9]{4,12})$/.exec(location.hash); return m ? m[1] : ''; };
+  const roomLink = code => location.origin + location.pathname + '#join-' + code;
+  const rand32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
+  // The console's id for its next room: low (it'll host) unless the page
+  // is joining someone's.
+  function setNetId() {
+    if (ex && !dead) ex.c_net_id(joinCode() ? (rand32() | 0x80000000) >>> 0 : (rand32() & 0x7FFFFFFF) | 1);
+  }
+  const bytesOf = d => (d instanceof ArrayBuffer ? new Uint8Array(d) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : null);
+
+  let peerLib = null;
+  function loadPeer() {
+    if (window.Peer) return Promise.resolve(window.Peer);
+    return (peerLib ||= new Promise((ok, no) => {
+      const sc = document.createElement('script');
+      sc.src = PEERJS_URL;
+      sc.onload = () => (window.Peer ? ok(window.Peer) : no(new Error('peerjs')));
+      sc.onerror = () => { peerLib = null; no(new Error('peerjs')); };
+      document.head.appendChild(sc);
+    }));
+  }
+  // This page's end, named `id` (a hub's) or not (a guest's).
+  async function openPeer(id) {
+    const Peer = await loadPeer();
+    return await new Promise((ok, no) => {
+      const p = id ? new Peer(id, { debug: 0 }) : new Peer({ debug: 0 });
+      const t = setTimeout(() => { no(new Error('timeout')); try { p.destroy(); } catch (_) {} }, 15000);
+      p.on('open', () => { clearTimeout(t); ok(p); });
+      p.on('error', e => { clearTimeout(t); no(e); });
+    });
+  }
+
+  // Open a room: this page is its hub.
+  async function openRoom() {
+    net.role = 'hub';
+    showNet('Opening a room…');
+    const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => abc[b % abc.length]).join('');
+    let peer;
+    try { peer = await openPeer('swconsole-' + code); } catch (_) { if (net.role === 'hub' && !net.peer) lost(3); return; }
+    if (net.role !== 'hub' || net.peer) { peer.destroy(); return; } // (left meanwhile)
+    Object.assign(net, { peer, code, conns: new Map() });
+    peer.on('connection', conn => {
+      conn.on('open', () => {
+        if (net.peer !== peer || net.conns.size >= MAX_OTHERS) { conn.close(); return; }
+        net.conns.set(conn.peer, conn);
+        showNet();
+      });
+      // Theirs: this console's, and passed on to everyone else.
+      conn.on('data', d => {
+        const b = bytesOf(d);
+        if (!b || net.peer !== peer || !net.conns.has(conn.peer)) return;
+        inbox(b.slice());
+        for (const c of net.conns.values()) if (c !== conn && c.open) { try { c.send(b); } catch (_) {} }
+      });
+      const gone = () => { if (net.conns.get(conn.peer) === conn) { net.conns.delete(conn.peer); showNet(); } };
+      conn.on('close', gone);
+      conn.on('error', gone);
+    });
+    // (Off the matchmaking server: back on it, so others can still join.)
+    peer.on('disconnected', () => { if (net.peer === peer && !peer.destroyed) try { peer.reconnect(); } catch (_) {} });
+    showNet();
+  }
+
+  // Join the room `code`; the console opens its lobby once it's reached.
+  async function joinRoom(code) {
+    net.role = 'guest';
+    showNet('Joining the room…');
+    let peer;
+    try { peer = await openPeer(''); } catch (_) { if (net.role === 'guest' && !net.peer) lost(3); return; }
+    if (net.role !== 'guest' || net.peer) { peer.destroy(); return; }
+    Object.assign(net, { peer, code, conns: new Map() });
+    peer.on('error', e => { if (net.peer === peer && e && e.type === 'peer-unavailable') lost(2); });
+    const conn = peer.connect('swconsole-' + code, { reliable: false, serialization: 'raw' });
+    const fail = setTimeout(() => { if (net.peer === peer && !conn.open) lost(2); }, 20000);
+    conn.on('open', () => {
+      clearTimeout(fail);
+      if (net.peer !== peer) return;
+      net.conns.set('hub', conn);
+      if (ex.c_online() !== 1) ex.c_go_online();
+      showNet();
+    });
+    conn.on('data', d => { const b = bytesOf(d); if (b && net.peer === peer) inbox(b.slice()); });
+    const gone = () => { if (net.peer === peer) lost(1); };
+    conn.on('close', gone);
+    conn.on('error', gone);
+  }
+
+  function inbox(b) {
+    net.inbox.push(b);
+    if (net.inbox.length > INBOX_MAX) net.inbox.shift(); // (a hidden tab: the room copes with loss)
+  }
+  function closeNet() {
+    const peer = net.peer;
+    Object.assign(net, { role: '', live: false, code: '', peer: null, conns: new Map(), inbox: [] });
+    if (peer) try { peer.destroy(); } catch (_) {}
+    if (joinCode()) history.replaceState(null, '', location.pathname + location.search);
+    setNetId();
+    showNet();
+  }
+  // The room's lost (`why`: as c_net_lost's): the console's back at Home.
+  function lost(why) {
+    closeNet();
+    if (ex && !dead) ex.c_net_lost(why);
+  }
+  // Each frame: the console went into a room (PLAY TOGETHER: join the
+  // one the link names, or open one), or it's left one (its goodbyes are
+  // out: close the connections).
+  function netWatch() {
+    const on = ex.c_online() === 1;
+    if (on && !net.role) {
+      const code = joinCode();
+      if (code) joinRoom(code); else openRoom();
+    }
+    if (on && net.role) net.live = true;
+    else if (!on && net.live) closeNet();
+  }
+  // What came in, to the console (before a tick); what it sends (after).
+  function netIn() {
+    if (!net.inbox.length) return;
+    const q = net.inbox;
+    net.inbox = [];
+    for (const b of q) {
+      const at = ex.c_inbox(b.length);
+      mem().set(b, at);
+      ex.c_net_receive();
+    }
+  }
+  function netOut() {
+    for (let n; (n = ex.c_net_poll()); ) {
+      if (!net.conns.size) continue;
+      const p = ex.c_net_out();
+      const b = mem().slice(p, p + n);
+      for (const c of net.conns.values()) if (c.open) { try { c.send(b); } catch (_) {} }
+    }
+  }
+  // A hidden tab gets no animation frames: while in a room (the others
+  // wait on this console), a worker's clock keeps it ticking.
+  let hiddenClock = null;
+  function keepTicking() {
+    const want = document.hidden && !!net.role && !dead;
+    if (want && !hiddenClock) {
+      const src = 'setInterval(() => postMessage(0), 15)';
+      hiddenClock = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      hiddenClock.onmessage = () => { if (document.hidden) pump(performance.now(), false); };
+    } else if (!want && hiddenClock) {
+      hiddenClock.terminate();
+      hiddenClock = null;
+    }
+  }
+  document.addEventListener('visibilitychange', keepTicking);
+  function showNet(text) {
+    keepTicking();
+    const on = !!net.role;
+    $('netbar').hidden = !on;
+    document.body.classList.toggle('net', on);
+    if (!on) return;
+    const n = net.conns.size;
+    const others = net.role === 'hub' ? (n ? `<b>${n}</b> other console${n > 1 ? 's' : ''} in the room.` : 'Nobody else yet.') : 'In the room.';
+    $('netText').innerHTML = text ? text.replace(/[<>&]/g, '') : '<b>Playing together.</b> ' + others;
+    $('netShare').hidden = !!text || !net.code;
+    if (net.code) $('netLink').value = roomLink(net.code);
+  }
+  $('btnCopy').addEventListener('click', async e => {
+    const btn = e.currentTarget;
+    btn.blur();
+    try { await navigator.clipboard.writeText($('netLink').value); btn.textContent = 'Copied'; } catch (_) { $('netLink').select(); }
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+  });
+  addEventListener('hashchange', () => {
+    if (!ex || dead || IN_CLAUDE || net.role) return;
+    setNetId();
+    const code = joinCode();
+    if (code) joinRoom(code);
+  });
+
   // ── the console ────────────────────────────────────────────────────
   let image = null, imageBuf = null, imagePtr = 0;
   function blit() {
@@ -432,16 +638,25 @@
   function frame(now) {
     if (dead) return;
     requestAnimationFrame(frame);
+    pump(now, true);
+  }
+  // The ticks due by `now` (a few at most), and the picture if `draw`.
+  function pump(now, draw) {
     acc += Math.min(now - (then || now), 100);
     then = now;
     let n = 0;
     while (acc >= TICK && n < 4) { acc -= TICK; n++; }
-    if (!n) return;
+    if (!n || dead) return;
     try {
       const b = inputs();
       let ev = 0;
-      for (let i = 0; i < n; i++) ev |= ex.c_step(b[0], b[1], b[2], b[3], i === n - 1 ? 1 : 0);
-      blit();
+      netIn();
+      for (let i = 0; i < n; i++) {
+        ev |= ex.c_step(b[0], b[1], b[2], b[3], draw && i === n - 1 ? 1 : 0);
+        netOut();
+      }
+      netWatch();
+      if (draw) blit();
       if (ev & 1) keepSaves();
       if (ev & 2) keepConsole();
     } catch (e) { die(e); }
@@ -458,6 +673,15 @@
       handConsole();
       for (let g = 0; g < LS.saves.length; g++) handSave(g);
       $('status').textContent = 'Press a key or a button to play.';
+      // Playing together (not inside Claude): Home offers it; a link to a
+      // room joins it.
+      if (!IN_CLAUDE) {
+        ex.c_set_online(1);
+        setNetId();
+        if (joinCode()) joinRoom(joinCode());
+      } else {
+        $('netHelp').hidden = true;
+      }
       blit();
       requestAnimationFrame(frame);
     } catch (e) {
