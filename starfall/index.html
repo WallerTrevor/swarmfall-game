@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="STARFALL RIDGE (working title): a 3D tech demo for the SWARMFALL console. Ride a horse over endless hills from the saddle, out to mountains 15 km away, from dawn to a starry night. In your browser.">
-<title>STARFALL RIDGE</title>
+<meta name="description" content="STARSWORN EARTHLIGHT, prototype: zone 1, the farm valley. A single-player 3D open world for the SWARMFALL console. Ride a horse from the saddle, out to mountains 15 km away, from dawn to a starry night. In your browser.">
+<title>STARSWORN EARTHLIGHT (prototype)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Chakra+Petch:wght@400;600&display=swap">
 <style>
@@ -68,16 +68,16 @@
 </head>
 <body>
 <header>
-  <h1>STARFALL RIDGE</h1>
-  <span class="sub">Ride out over endless hills, from the saddle. A 3D tech demo (working title) for the <a href="../console/">SWARMFALL console</a>.</span>
+  <h1>STARSWORN EARTHLIGHT</h1>
+  <span class="sub">Prototype: zone 1, the farm valley, ridden from the saddle. A 3D open world for the <a href="../console/">SWARMFALL console</a>.</span>
   <span class="spacer"></span>
   <button id="sound" type="button" aria-pressed="true">SOUND: ON</button>
   <button id="full" type="button">FULLSCREEN</button>
 </header>
-<main><canvas id="screen" width="800" height="480" aria-label="STARFALL RIDGE game screen"></canvas></main>
+<main><canvas id="screen" width="800" height="480" aria-label="STARSWORN EARTHLIGHT game screen"></canvas></main>
 <footer>
   <div><b>Ride</b>: arrows or the D-pad (left and right steer, up goes faster: walk, trot, canter, gallop; down slows) · <b>Look about</b>: hold Z (or A) with the arrows · <b>Time flies</b>: hold X (or B) · <b>How far you see</b>: the A key (or X) · <b>Readout</b>: S (or Y) · <b>Pause</b>: Enter (or START)</div>
-  <div>Everything you see is drawn from triangles the way the handheld's display draws them. The readout shows what each frame would cost it, and the page keeps the handheld's frame rate: land out to 768 m (1.5 km at the farthest), hills behind it out to 15 km, a day in twelve minutes, then the stars and the odd shooting star.</div>
+  <div>Everything you see is drawn from up to 1,000 triangles a frame, the way the console's display draws them, at the prototype's specs: a 600×360 picture stretched to the screen, 30 frames a second. The readout shows what each frame would cost that display, and the page keeps its frame rate: land out to 768 m (1.5 km at the farthest), hills behind it out to 15 km, a day in twelve minutes, then the stars and the odd shooting star.</div>
   <div>Where you've ridden to is kept in this browser. Sound starts with your first key, click or tap.</div>
   <div id="err"></div>
 </footer>
@@ -239,6 +239,51 @@
     e.currentTarget.blur();
   });
 
+  // ── the card: the game's world is a file next to the page
+  // (card/STARFALL/WORLD.PAK). The game asks for bytes of it; the page
+  // fetches just those (where the server gives parts of files; else the
+  // whole file, once) and hands them back a tick or a few later.
+  const CARD = 'card/';
+  const cardFiles = new Map(); // a file: a promise of true (parts) or its bytes (whole)
+  async function fetchPart(name, at, len) {
+    const r = await fetch(CARD + name, { headers: { Range: 'bytes=' + at + '-' + (at + len - 1) } }).catch(() => null);
+    if (!r) throw 1;                 // no answer: the card isn't there
+    if (r.status === 404) throw 2;   // no such file
+    if (r.status === 416) throw 3;   // past its end
+    if (!r.ok) throw 4;              // an error
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (r.status === 206) return { bytes: b };
+    return { bytes: at > b.length ? null : b.subarray(at, Math.min(at + len, b.length)), whole: b };
+  }
+  async function readCard(name, at, len) {
+    let how = cardFiles.get(name);
+    if (!how) {
+      // The first read of a file finds out whether the server gives parts.
+      const first = fetchPart(name, at, len);
+      cardFiles.set(name, first.then(r => r.whole || true));
+      const r = await first;
+      if (!r.bytes) throw 3;
+      return r.bytes;
+    }
+    how = await how;
+    if (how === true) return (await fetchPart(name, at, len)).bytes;
+    if (at > how.length) throw 3;
+    return how.subarray(at, Math.min(at + len, how.length));
+  }
+  function pumpCard() {
+    let t;
+    while ((t = ex.d_next())) {
+      const name = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.d_name(), ex.d_name_len()));
+      const ticket = t;
+      readCard(name, ex.d_at(), ex.d_len()).then(b => {
+        // (Room first: making it may grow the memory.)
+        const p = ex.d_buf(b.length);
+        new Uint8Array(ex.memory.buffer, p, b.length).set(b);
+        ex.d_done(ticket, b.length);
+      }, code => ex.d_fail(ticket, typeof code === 'number' ? code : 4));
+    }
+  }
+
   // ── the game: 60 ticks a second; a picture whenever the handheld's
   // display would have one ready (the host paces it).
   function blit() {
@@ -260,6 +305,7 @@
     if (!n) return;
     const b = inputs();
     for (let i = 0; i < n; i++) ex.g_step(b, 0, 0, 0, i === n - 1 ? 1 : 0);
+    pumpCard();
     blit();
   }
   (async () => {
@@ -281,6 +327,7 @@
       }
       ex.g_init((Math.random() * 0x7fffffff) >>> 0);
       showKeys();
+      pumpCard();
       ex.g_step(0, 0, 0, 0, 1);
       blit();
       requestAnimationFrame(frame);
