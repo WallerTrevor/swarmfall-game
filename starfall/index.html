@@ -40,8 +40,8 @@
   footer b { color: var(--text); font-weight: 600; }
   footer a { color: var(--cyan); }
   #err { color: var(--bad); }
-  /* Touch controls: a D-pad, and A (look about), B (time flies),
-     X (how far you see), Y (the readout), START (pause). */
+  /* Touch controls: a D-pad, and A (the sword), B (ride; rest at the
+     ship), X (look about), Y (how far you see), START (pause: the map). */
   #touch { position: fixed; inset: auto 0 0 0; height: 0; pointer-events: none; }
   #touch[hidden] { display: none; }
   .tb { position: fixed; pointer-events: auto; width: 64px; height: 64px; border-radius: 50%;
@@ -69,16 +69,16 @@
 <body>
 <header>
   <h1>STARSWORN EARTHLIGHT</h1>
-  <span class="sub">Prototype: zone 1, the farm valley, ridden from the saddle. A 3D open world for the <a href="../console/">SWARMFALL console</a>.</span>
+  <span class="sub">An early build: zone 1, the farm valley. A 3D open world for the <a href="../console/">SWARMFALL console</a>.</span>
   <span class="spacer"></span>
   <button id="sound" type="button" aria-pressed="true">SOUND: ON</button>
   <button id="full" type="button">FULLSCREEN</button>
 </header>
 <main><canvas id="screen" width="800" height="480" aria-label="STARSWORN EARTHLIGHT game screen"></canvas></main>
 <footer>
-  <div><b>Ride</b>: arrows or the D-pad (left and right steer, up goes faster: walk, trot, canter, gallop; down slows) · <b>Look about</b>: hold Z (or A) with the arrows · <b>Time flies</b>: hold X (or B) · <b>How far you see</b>: the A key (or X) · <b>Readout</b>: S (or Y) · <b>Pause</b>: Enter (or START)</div>
-  <div>Everything you see is drawn from up to 1,000 triangles a frame, the way the console's display draws them, at the prototype's specs: a 600×360 picture stretched to the screen, 30 frames a second. The readout shows what each frame would cost that display, and the page keeps its frame rate: land out to 768 m (1.5 km at the farthest), hills behind it out to 15 km, a day in twelve minutes, then the stars and the odd shooting star.</div>
-  <div>Where you've ridden to is kept in this browser. Sound starts with your first key, click or tap.</div>
+  <div><b>Walk</b>: arrows or the D-pad · <b>Sword</b>: Z (or A) · <b>Ride</b> (once the sidekick has learned how), <b>get off</b>, or hold to <b>rest at the ship</b>: X (or B) · <b>Look about</b>: hold the A key (or X) with the arrows · <b>How far you see</b>: S (or Y) · <b>Pause, and the map</b>: Enter (or START) · In the opening: Z goes on, Enter skips it</div>
+  <div>The world has lost its colour. Beat the shadows holding each area and its colour comes back. Everything you see is drawn from up to 1,000 triangles a frame, the way the console's display draws them, at the prototype's specs: a 600×360 picture stretched to the screen, 30 frames a second (the readout, on the pause screen's S key, shows what each frame would cost that display).</div>
+  <div>Your game is kept in this browser. Sound starts with your first key, click or tap.</div>
   <div id="err"></div>
 </footer>
 <div id="touch" hidden>
@@ -95,12 +95,12 @@
 <script>
 (() => {
   'use strict';
-  // platform::Input bits: A looks about (FIRE), B makes time fly (FIRE2),
-  // X changes how far you see (ALT), Y the readout (ALT_PREV).
+  // platform::Input bits: A is the sword (FIRE), B rides and rests (FIRE2),
+  // X looks about (ALT), Y changes how far you see (ALT_PREV).
   const BIT = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, A: 16, X: 32, START: 64, Y: 128, B: 256 };
   const KEYMAP = { ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', ArrowUp: 'UP', ArrowDown: 'DOWN',
     KeyZ: 'A', Space: 'A', KeyX: 'B', KeyA: 'X', KeyS: 'Y', Enter: 'START', NumpadEnter: 'START' };
-  // The ride, kept in this browser.
+  // The game, kept in this browser.
   const SAVE = 'starfall.save';
   const canvas = document.getElementById('screen');
   const ctx = canvas.getContext('2d');
