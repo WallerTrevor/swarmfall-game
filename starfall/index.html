@@ -56,6 +56,8 @@
   #tY { width: 56px; height: 56px; right: 30px; bottom: 164px; }
   #tRb { width: 50px; height: 50px; right: 168px; bottom: 150px; }
   #tLb { width: 50px; height: 50px; left: 86px; bottom: 170px; }
+  /* RUN: tapped on, tapped off (a thumb can't hold it and steer). */
+  #tRun { width: 50px; height: 50px; left: 24px; bottom: 170px; font-size: 12px; }
   #tS { width: 76px; height: 34px; border-radius: 17px; right: 20px; bottom: 16px; font-size: 12px; }
   #tU { left: 86px; bottom: 140px; } #tD { left: 86px; bottom: 16px; }
   #tL { left: 24px; bottom: 78px; }  #tR { left: 148px; bottom: 78px; }
@@ -99,7 +101,7 @@
 </header>
 <main><canvas id="screen" width="800" height="480" aria-label="STARSWORN EARTHLIGHT game screen"></canvas></main>
 <footer>
-  <div><b>Walk</b>: arrows, the D-pad, or the left stick (any way: sidestep and back up too) · <b>Turn, and look up and down</b>: the right stick · <b>Jump</b>: Z or Space (or A) · <b>Sword</b>: the A key (or X) · <b>Use</b> what's by you (take the sword, board a mothership, build, pick flowers), <b>ride</b> (once the sidekick has learned how), <b>get off</b>, or hold to <b>rest at the ship</b>: X (or B) · <b>Look about</b>: hold D (or LB) with the arrows · <b>How far you see</b>: S (or Y) · <b>Be the sidekick</b>, and back: C (or RB); then X (or B) <b>changes its shape</b>, holding the A key (or X) <b>watches an animal</b> to learn it, and the A key <b>calls the alien over</b>; only the sidekick can take a star · <b>Pause, and the map</b>: Enter (or START) · In the opening: Z goes on, Enter skips it</div>
+  <div><b>Walk</b>: arrows, the D-pad, or the left stick (any way: sidestep and back up too) · <b>Turn, and look up and down</b>: the right stick · <b>Jump</b>: Z or Space (or A) · <b>Run</b>: hold Shift (or ZL / LT, or press the left stick in; on a touch screen, RUN turns running on and off) · <b>Sword</b>: the A key (or X) · <b>Use</b> what's by you (take the sword, board a mothership, build, pick flowers), <b>ride</b> (once the sidekick has learned how), <b>get off</b>, or hold to <b>rest at the ship</b>: X (or B) · <b>Look about</b>: hold D (or LB) with the arrows · <b>How far you see</b>: S (or Y) · <b>Be the sidekick</b>, and back: C (or RB); then X (or B) <b>changes its shape</b>, holding the A key (or X) <b>watches an animal</b> to learn it, and the A key <b>calls the alien over</b>; only the sidekick can take a star · <b>Pause, and the map</b>: Enter (or START) · In the opening: Z goes on, Enter skips it</div>
   <div>The homeworld has lost its colour: grey round each memory the shadows hold. Beat a memory's shadows and its colour comes back, and its star shows. Bring every memory back and build its buildings again, and the homeworld's saved: the first mothership opens. Everything you see is drawn from up to 1,000 triangles a frame, the way the console's display draws them, at the prototype's specs: a 600×360 picture stretched to the screen, 30 frames a second (the readout, on the pause screen's S key, shows what each frame would cost that display).</div>
   <div>Your game is kept in this browser. Sound starts with your first key, click or tap.</div>
   <div id="err"></div>
@@ -116,6 +118,7 @@
   <div class="tb" id="tY" data-b="Y">Y</div>
   <div class="tb" id="tRb" data-b="R">R</div>
   <div class="tb" id="tLb" data-b="L">L</div>
+  <div class="tb" id="tRun" data-b="RUN" data-toggle>RUN</div>
   <div class="tb" id="tS" data-b="START">START</div>
 </div>
 <script>
@@ -123,10 +126,12 @@
   'use strict';
   // platform::Input bits: A jumps (FIRE), X is the sword (ALT), B uses
   // what's by you, rides and rests (FIRE2), Y changes how far you see
-  // (ALT_PREV), R is the sidekick (BOMB), L held looks about (UNDO).
-  const BIT = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, A: 16, X: 32, START: 64, Y: 128, B: 256, R: 2048, L: 4096 };
+  // (ALT_PREV), R is the sidekick (BOMB), L held looks about (UNDO), and
+  // RUN held runs.
+  const BIT = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, A: 16, X: 32, START: 64, Y: 128, B: 256, R: 2048, L: 4096, RUN: 16384 };
   const KEYMAP = { ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', ArrowUp: 'UP', ArrowDown: 'DOWN',
-    KeyZ: 'A', Space: 'A', KeyX: 'B', KeyA: 'X', KeyS: 'Y', KeyC: 'R', KeyD: 'L', Enter: 'START', NumpadEnter: 'START' };
+    KeyZ: 'A', Space: 'A', KeyX: 'B', KeyA: 'X', KeyS: 'Y', KeyC: 'R', KeyD: 'L', ShiftLeft: 'RUN', ShiftRight: 'RUN',
+    Enter: 'START', NumpadEnter: 'START' };
   // The game, kept in this browser.
   const SAVE = 'starfall.save';
   const canvas = document.getElementById('screen');
@@ -157,6 +162,7 @@
     if (b(5)) bits |= BIT.R;
     if (b(3)) bits |= BIT.Y;
     if (b(4)) bits |= BIT.L;
+    if (b(6) || b(10)) bits |= BIT.RUN;
     if (b(9)) bits |= BIT.START;
     return bits;
   }
@@ -206,6 +212,18 @@
   addEventListener('touchstart', () => { touch.hidden = false; document.body.classList.add('touch'); }, { once: true, passive: true });
   for (const el of touch.querySelectorAll('.tb')) {
     const bit = BIT[el.dataset.b];
+    if (el.dataset.toggle !== undefined) {
+      // (Tapped on, tapped off; put away with the rest, off.)
+      el.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        touchBits ^= bit;
+        el.classList.toggle('on', (touchBits & bit) !== 0);
+      });
+      el.addEventListener('pointercancel', e => {
+        if (!e.isTrusted) { touchBits &= ~bit; el.classList.remove('on'); }
+      });
+      continue;
+    }
     const on = e => {
       e.preventDefault();
       // (Keep this finger's events here even if it slides off; not every
