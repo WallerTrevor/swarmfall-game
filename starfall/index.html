@@ -55,6 +55,7 @@
   #tX { width: 56px; height: 56px; right: 98px; bottom: 140px; }
   #tY { width: 56px; height: 56px; right: 30px; bottom: 164px; }
   #tRb { width: 50px; height: 50px; right: 168px; bottom: 150px; }
+  #tLb { width: 50px; height: 50px; left: 86px; bottom: 170px; }
   #tS { width: 76px; height: 34px; border-radius: 17px; right: 20px; bottom: 16px; font-size: 12px; }
   #tU { left: 86px; bottom: 140px; } #tD { left: 86px; bottom: 16px; }
   #tL { left: 24px; bottom: 78px; }  #tR { left: 148px; bottom: 78px; }
@@ -71,15 +72,15 @@
 <body>
 <header>
   <h1>STARSWORN EARTHLIGHT</h1>
-  <span class="sub">An early build: zone 1, the farm valley. A 3D open world for the <a href="../console/">SWARMFALL console</a>.</span>
+  <span class="sub">An early build: the rural homeworld. A 3D world for the <a href="../console/">SWARMFALL console</a>.</span>
   <span class="spacer"></span>
   <button id="sound" type="button" aria-pressed="true">SOUND: ON</button>
   <button id="full" type="button">FULLSCREEN</button>
 </header>
 <main><canvas id="screen" width="800" height="480" aria-label="STARSWORN EARTHLIGHT game screen"></canvas></main>
 <footer>
-  <div><b>Walk</b>: arrows or the D-pad · <b>Sword</b>: Z (or A) · <b>Ride</b> (once the sidekick has learned how), <b>get off</b>, or hold to <b>rest at the ship</b>: X (or B) · <b>Look about</b>: hold the A key (or X) with the arrows · <b>How far you see</b>: S (or Y) · <b>Be the sidekick</b>, and back: C (or RB); then X (or B) <b>changes its shape</b>, holding Z (or A) <b>watches an animal</b> to learn it, and Z <b>calls the alien over</b> · <b>Pause, and the map</b>: Enter (or START) · In the opening: Z goes on, Enter skips it</div>
-  <div>The world has lost its colour. Beat the shadows holding each area and its colour comes back. Everything you see is drawn from up to 1,000 triangles a frame, the way the console's display draws them, at the prototype's specs: a 600×360 picture stretched to the screen, 30 frames a second (the readout, on the pause screen's S key, shows what each frame would cost that display).</div>
+  <div><b>Walk</b>: arrows or the D-pad · <b>Jump</b>: Z or Space (or A) · <b>Sword</b>: the A key (or X) · <b>Use</b> what's by you (take the sword, board a mothership, build, pick flowers), <b>ride</b> (once the sidekick has learned how), <b>get off</b>, or hold to <b>rest at the ship</b>: X (or B) · <b>Look about</b>: hold D (or LB) with the arrows · <b>How far you see</b>: S (or Y) · <b>Be the sidekick</b>, and back: C (or RB); then X (or B) <b>changes its shape</b>, holding the A key (or X) <b>watches an animal</b> to learn it, and the A key <b>calls the alien over</b>; only the sidekick can take a star · <b>Pause, and the map</b>: Enter (or START) · In the opening: Z goes on, Enter skips it</div>
+  <div>The homeworld has lost its colour: grey round each memory the shadows hold. Beat a memory's shadows and its colour comes back, and its star shows. Bring every memory back and build its buildings again, and the homeworld's saved: the first mothership opens. Everything you see is drawn from up to 1,000 triangles a frame, the way the console's display draws them, at the prototype's specs: a 600×360 picture stretched to the screen, 30 frames a second (the readout, on the pause screen's S key, shows what each frame would cost that display).</div>
   <div>Your game is kept in this browser. Sound starts with your first key, click or tap.</div>
   <div id="err"></div>
 </footer>
@@ -93,17 +94,18 @@
   <div class="tb" id="tX" data-b="X">X</div>
   <div class="tb" id="tY" data-b="Y">Y</div>
   <div class="tb" id="tRb" data-b="R">R</div>
+  <div class="tb" id="tLb" data-b="L">L</div>
   <div class="tb" id="tS" data-b="START">START</div>
 </div>
 <script>
 (() => {
   'use strict';
-  // platform::Input bits: A is the sword (FIRE), B rides and rests (FIRE2),
-  // X looks about (ALT), Y changes how far you see (ALT_PREV), R is the
-  // sidekick (BOMB).
-  const BIT = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, A: 16, X: 32, START: 64, Y: 128, B: 256, R: 2048 };
+  // platform::Input bits: A jumps (FIRE), X is the sword (ALT), B uses
+  // what's by you, rides and rests (FIRE2), Y changes how far you see
+  // (ALT_PREV), R is the sidekick (BOMB), L held looks about (UNDO).
+  const BIT = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, A: 16, X: 32, START: 64, Y: 128, B: 256, R: 2048, L: 4096 };
   const KEYMAP = { ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', ArrowUp: 'UP', ArrowDown: 'DOWN',
-    KeyZ: 'A', Space: 'A', KeyX: 'B', KeyA: 'X', KeyS: 'Y', KeyC: 'R', Enter: 'START', NumpadEnter: 'START' };
+    KeyZ: 'A', Space: 'A', KeyX: 'B', KeyA: 'X', KeyS: 'Y', KeyC: 'R', KeyD: 'L', Enter: 'START', NumpadEnter: 'START' };
   // The game, kept in this browser.
   const SAVE = 'starfall.save';
   const canvas = document.getElementById('screen');
@@ -132,7 +134,8 @@
     if (b(1)) bits |= BIT.B;
     if (b(2)) bits |= BIT.X;
     if (b(5)) bits |= BIT.R;
-    if (b(3) || b(4)) bits |= BIT.Y;
+    if (b(3)) bits |= BIT.Y;
+    if (b(4)) bits |= BIT.L;
     if (b(9)) bits |= BIT.START;
     return bits;
   }
@@ -244,9 +247,10 @@
     e.currentTarget.blur();
   });
 
-  // ── the card: the game's world is a file next to the page
-  // (card/STARFALL/WORLD.PAK). The game asks for bytes of it; the page
-  // fetches just those (where the server gives parts of files; else the
+  // ── the card: files next to the page (card/...), for a game that keeps
+  // any (STARSWORN's homeworld is made in code: it asks for none now). The
+  // game asks for bytes of one; the page fetches just those (where the
+  // server gives parts of files; else the
   // whole file, once) and hands them back a tick or a few later.
   const CARD = 'card/';
   const cardFiles = new Map(); // a file: a promise of true (parts) or its bytes (whole)
