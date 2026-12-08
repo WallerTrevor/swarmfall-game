@@ -101,6 +101,19 @@
   body.fs #touch .tc { opacity: 0.42; }
   body.fs #touch .tb.on, body.fs #tDpad i.on { opacity: 1; }
 </style>
+<style>
+  /* The touch buttons put away (Controls in the header, or the pill at
+     the top in fullscreen; and by themselves once a controller or the keys
+     are used): the game takes their room. */
+  #touch.off .tc:not(#tExit):not(#tHome) { display: none; }
+  body.touch.notouch main { padding-bottom: 0; }
+  .tt { display: none; position: fixed; pointer-events: auto; left: 50%; transform: translateX(-50%);
+        top: max(6px, env(safe-area-inset-top, 0px)); padding: 5px 12px; border-radius: 14px; z-index: 6;
+        background: #2a3a8acc; border: 1px solid var(--line); color: var(--text);
+        font: 600 11px var(--font-body); letter-spacing: 1px; user-select: none; -webkit-user-select: none; touch-action: none; }
+  body.fs .tt { display: block; }
+  #touch.off .tt { opacity: 0.6; }
+</style>
 </head>
 <body>
 <header>
@@ -109,6 +122,7 @@
   <div class="bar">
     <button type="button" class="home" id="btnHome" title="The Home button: pause the game, settings, quit to Home (H)">Home</button>
     <button type="button" id="btnSound" title="Sound on or off (M)">Sound: on</button>
+    <button type="button" id="touchBtn" aria-pressed="true" hidden>Controls: on</button>
     <button type="button" id="btnFull" title="Fullscreen (F)">Fullscreen</button>
   </div>
 </header>
@@ -129,6 +143,7 @@
   <div>Saves stay in this browser (SWARMFALL's is the one <a href="../">its own page</a> uses). Sound starts with your first key, click or tap. Also on their own: <a href="../">SWARMFALL</a> · <a href="../claim/">CLAIM</a> · <a href="../sunward/">SUNWARD</a></div>
 </footer>
 <div id="touch" hidden aria-hidden="true">
+  <div class="tt" id="touchPill">HIDE CONTROLS</div>
   <div class="tc" id="tDpad"><i data-d="U"></i><i data-d="D"></i><i data-d="L"></i><i data-d="R"></i></div>
   <div class="tc" id="tFace"><div class="tb" data-b="ALT_PREV">Y</div><div class="tb" data-b="ALT">X</div><div class="tb" data-b="FIRE2">B</div><div class="tb" data-b="FIRE">A</div></div>
   <div class="tc" id="tMeta"><div class="tb" data-b="WORLDS">SELECT</div><div class="tb" data-b="START">START</div></div>
@@ -373,6 +388,23 @@
     return bits;
   }
   $('btnHome').addEventListener('click', e => { homeTap = true; e.currentTarget.blur(); });
+
+  // ── analog sticks ──────────────────────────────────────────────────
+  // Each player's controller's sticks (x right, y up; -127..127, the dead
+  // zone left out): a game played alone may use them.
+  function axis(v, dead) {
+    const a = Math.min(1, Math.abs(v));
+    if (!(a > dead)) return 0;
+    return Math.sign(v) * Math.round((a - dead) / (1 - dead) * 127);
+  }
+  function sticks() {
+    const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+    return owners.map(o => {
+      const gp = o && o[0] === 'p' ? gps[+o.slice(1)] : null;
+      if (!gp || !gp.connected || gp.axes.length < 4) return [0, 0, 0, 0];
+      return [axis(gp.axes[0] || 0, 0.24), -axis(gp.axes[1] || 0, 0.24), axis(gp.axes[2] || 0, 0.27), -axis(gp.axes[3] || 0, 0.27)];
+    });
+  }
 
   // ── sound: the console's mixer, pulled through an audio node. Browsers
   // allow it only after a key, click or tap, so it starts on the first one.
@@ -648,6 +680,7 @@
     if (!n || dead) return;
     try {
       const b = inputs();
+      if (ex.c_sticks) sticks().forEach((s, p) => ex.c_sticks(p, s[0], s[1], s[2], s[3]));
       let ev = 0;
       netIn();
       for (let i = 0; i < n; i++) {
@@ -688,6 +721,45 @@
       $('fatal').querySelector('div').textContent = 'The console could not start: ' + e;
     }
   })();
+})();
+</script>
+<script>
+// The touch buttons can be put away (Controls in the header; in
+// fullscreen, the pill at the top), and go by themselves once a controller
+// or the keys are used.
+(() => {
+  'use strict';
+  const KEY = 'console.touch';
+  const touch = document.getElementById('touch');
+  const btn = document.getElementById('touchBtn');
+  const pill = document.getElementById('touchPill');
+  const get = () => { try { return localStorage.getItem(KEY); } catch (_) { return null; } };
+  const set = v => { try { localStorage.setItem(KEY, v); } catch (_) {} };
+  let on = get() !== '0';
+  function show() {
+    btn.hidden = !document.body.classList.contains('touch');
+    touch.classList.toggle('off', !on);
+    document.body.classList.toggle('notouch', !on);
+    btn.textContent = 'Controls: ' + (on ? 'on' : 'off');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    pill.textContent = on ? 'HIDE CONTROLS' : 'SHOW CONTROLS';
+  }
+  const flip = e => { e.preventDefault(); on = !on; set(on ? '1' : '0'); show(); e.currentTarget.blur(); };
+  btn.addEventListener('click', flip);
+  pill.addEventListener('pointerup', flip);
+  // Touch play comes and goes (the page's own doing): this follows.
+  new MutationObserver(show).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  // A controller or the keys used: put away (until Controls brings them
+  // back; that's kept, this isn't).
+  const away = () => { if (document.body.classList.contains('touch') && on) { on = false; show(); } };
+  addEventListener('keydown', e => { if (!e.repeat && e.key !== 'Tab') away(); });
+  setInterval(() => {
+    if (!on || !document.body.classList.contains('touch')) return;
+    for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) {
+      if (p && (p.buttons.some(b => b && b.pressed) || p.axes.some(a => Math.abs(a) > 0.5))) { away(); return; }
+    }
+  }, 200);
+  show();
 })();
 </script>
 </body>

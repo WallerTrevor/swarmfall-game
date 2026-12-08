@@ -68,6 +68,25 @@
   @media (orientation: landscape) { body.touch main { padding: 0 222px 6px; } }
   @media (orientation: portrait) { body.touch main { padding-bottom: 240px; } body.touch canvas { object-position: 50% 0; } }
 </style>
+<style>
+  /* Fullscreen (the FULLSCREEN button, F, or the browser's own, F11): the
+     game alone, as big as the screen takes. */
+  body.fs { background: #000; }
+  body.fs header, body.fs footer { display: none; }
+  body.fs:not(.touch) main, body.fs.notouch main { padding: 0; }
+  body.fs canvas { width: 100%; height: 100%; max-width: none; max-height: none; aspect-ratio: auto; border: none; background: #000; }
+  /* The touch buttons put away (CONTROLS in the header, or the pill at the
+     top in fullscreen; and by themselves once a controller or the keys are
+     used): the game takes their room. */
+  #touch.off .tb { display: none; }
+  body.touch.notouch main { padding: 0 0 6px; }
+  .tt { display: none; position: fixed; pointer-events: auto; left: 50%; transform: translateX(-50%);
+        top: max(6px, env(safe-area-inset-top, 0px)); padding: 5px 12px; border-radius: 14px;
+        background: rgba(11, 18, 64, 0.55); border: 1px solid rgba(57, 224, 255, 0.55); color: var(--text);
+        font: 600 11px var(--font-body); letter-spacing: 1px; user-select: none; -webkit-user-select: none; touch-action: none; }
+  body.fs .tt { display: block; }
+  #touch.off .tt { opacity: 0.6; }
+</style>
 </head>
 <body>
 <header>
@@ -75,16 +94,18 @@
   <span class="sub">An early build: the rural homeworld. A 3D world for the <a href="../console/">SWARMFALL console</a>.</span>
   <span class="spacer"></span>
   <button id="sound" type="button" aria-pressed="true">SOUND: ON</button>
+  <button id="touchBtn" type="button" aria-pressed="true" hidden>CONTROLS: ON</button>
   <button id="full" type="button">FULLSCREEN</button>
 </header>
 <main><canvas id="screen" width="800" height="480" aria-label="STARSWORN EARTHLIGHT game screen"></canvas></main>
 <footer>
-  <div><b>Walk</b>: arrows or the D-pad · <b>Jump</b>: Z or Space (or A) · <b>Sword</b>: the A key (or X) · <b>Use</b> what's by you (take the sword, board a mothership, build, pick flowers), <b>ride</b> (once the sidekick has learned how), <b>get off</b>, or hold to <b>rest at the ship</b>: X (or B) · <b>Look about</b>: hold D (or LB) with the arrows · <b>How far you see</b>: S (or Y) · <b>Be the sidekick</b>, and back: C (or RB); then X (or B) <b>changes its shape</b>, holding the A key (or X) <b>watches an animal</b> to learn it, and the A key <b>calls the alien over</b>; only the sidekick can take a star · <b>Pause, and the map</b>: Enter (or START) · In the opening: Z goes on, Enter skips it</div>
+  <div><b>Walk</b>: arrows, the D-pad, or the left stick (any way: sidestep and back up too) · <b>Turn, and look up and down</b>: the right stick · <b>Jump</b>: Z or Space (or A) · <b>Sword</b>: the A key (or X) · <b>Use</b> what's by you (take the sword, board a mothership, build, pick flowers), <b>ride</b> (once the sidekick has learned how), <b>get off</b>, or hold to <b>rest at the ship</b>: X (or B) · <b>Look about</b>: hold D (or LB) with the arrows · <b>How far you see</b>: S (or Y) · <b>Be the sidekick</b>, and back: C (or RB); then X (or B) <b>changes its shape</b>, holding the A key (or X) <b>watches an animal</b> to learn it, and the A key <b>calls the alien over</b>; only the sidekick can take a star · <b>Pause, and the map</b>: Enter (or START) · In the opening: Z goes on, Enter skips it</div>
   <div>The homeworld has lost its colour: grey round each memory the shadows hold. Beat a memory's shadows and its colour comes back, and its star shows. Bring every memory back and build its buildings again, and the homeworld's saved: the first mothership opens. Everything you see is drawn from up to 1,000 triangles a frame, the way the console's display draws them, at the prototype's specs: a 600×360 picture stretched to the screen, 30 frames a second (the readout, on the pause screen's S key, shows what each frame would cost that display).</div>
   <div>Your game is kept in this browser. Sound starts with your first key, click or tap.</div>
   <div id="err"></div>
 </footer>
 <div id="touch" hidden>
+  <div class="tt" id="touchPill">HIDE CONTROLS</div>
   <div class="tb" id="tU" data-b="UP">▲</div>
   <div class="tb" id="tD" data-b="DOWN">▼</div>
   <div class="tb" id="tL" data-b="LEFT">◀</div>
@@ -149,6 +170,23 @@
     if (+keys !== keysShown) { keysShown = +keys; ex.g_keys(keysShown); }
   }
   const padsAbout = () => [...(navigator.getGamepads ? navigator.getGamepads() : [])].some(Boolean);
+
+  // The analog sticks of the first controller leaning one (x right, y up;
+  // -127..127, the dead zone left out): the left walks any way, the right
+  // turns and looks up and down.
+  function axis(v, dead) {
+    const a = Math.min(1, Math.abs(v));
+    if (!(a > dead)) return 0;
+    return Math.sign(v) * Math.round((a - dead) / (1 - dead) * 127);
+  }
+  function sticks() {
+    for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) {
+      if (!p || p.axes.length < 4) continue;
+      const s = [axis(p.axes[0] || 0, 0.24), -axis(p.axes[1] || 0, 0.24), axis(p.axes[2] || 0, 0.27), -axis(p.axes[3] || 0, 0.27)];
+      if (s.some(Boolean)) return s;
+    }
+    return [0, 0, 0, 0];
+  }
 
   function inputs() {
     let keys = 0;
@@ -313,6 +351,7 @@
     while (acc >= tick && n < 4) { acc -= tick; n++; }
     if (!n) return;
     const b = inputs();
+    if (ex.g_sticks) { const s = sticks(); ex.g_sticks(s[0], s[1], s[2], s[3]); }
     for (let i = 0; i < n; i++) ex.g_step(b, 0, 0, 0, i === n - 1 ? 1 : 0);
     pumpCard();
     blit();
@@ -344,6 +383,63 @@
       err.textContent = 'The game could not start: ' + e;
     }
   })();
+})();
+</script>
+<script>
+// The touch buttons can be put away (CONTROLS in the header; in fullscreen,
+// the pill at the top), and go by themselves once a controller or the keys
+// are used. Fullscreen (the button, F, or the browser's own, F11) shows
+// the game alone.
+(() => {
+  'use strict';
+  const KEY = 'starfall.touch';
+  const touch = document.getElementById('touch');
+  const btn = document.getElementById('touchBtn');
+  const pill = document.getElementById('touchPill');
+  const get = () => { try { return localStorage.getItem(KEY); } catch (_) { return null; } };
+  const set = v => { try { localStorage.setItem(KEY, v); } catch (_) {} };
+  let on = get() !== '0';
+  function show() {
+    const mode = !touch.hidden;
+    btn.hidden = !mode;
+    if (!on) {
+      // (A button held as they go: let go of it.)
+      for (const el of touch.querySelectorAll('.tb.on')) el.dispatchEvent(new Event('pointercancel'));
+    }
+    touch.classList.toggle('off', !on);
+    document.body.classList.toggle('notouch', !on);
+    btn.textContent = 'CONTROLS: ' + (on ? 'ON' : 'OFF');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    pill.textContent = on ? 'HIDE CONTROLS' : 'SHOW CONTROLS';
+  }
+  const flip = e => { e.preventDefault(); on = !on; set(on ? '1' : '0'); show(); e.currentTarget.blur(); };
+  btn.addEventListener('click', flip);
+  pill.addEventListener('click', flip);
+  // Shown on a touch screen (the page's own doing): this follows.
+  new MutationObserver(show).observe(touch, { attributes: true, attributeFilter: ['hidden'] });
+  // A controller or the keys used: put away (until CONTROLS brings them
+  // back; that's kept, this isn't).
+  const away = () => { if (!touch.hidden && on) { on = false; show(); } };
+  addEventListener('keydown', e => { if (!e.repeat && e.key !== 'Tab') away(); });
+  setInterval(() => {
+    if (touch.hidden || !on) return;
+    for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) {
+      if (p && (p.buttons.some(b => b && b.pressed) || p.axes.some(a => Math.abs(a) > 0.5))) { away(); return; }
+    }
+  }, 200);
+  show();
+  // Fullscreen, however it came: the game alone.
+  const full = () => !!document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches
+    || (Math.abs(innerHeight - screen.height) < 3 && Math.abs(innerWidth - screen.width) < 3);
+  const fit = () => document.body.classList.toggle('fs', full());
+  addEventListener('resize', fit);
+  document.addEventListener('fullscreenchange', fit);
+  fit();
+  addEventListener('keydown', e => {
+    if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  });
 })();
 </script>
 </body>

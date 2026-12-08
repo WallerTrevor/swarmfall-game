@@ -64,6 +64,25 @@
   @media (orientation: landscape) { body.touch main { padding: 0 222px 6px; } }
   @media (orientation: portrait) { body.touch main { padding-bottom: 230px; } body.touch canvas { object-position: 50% 0; } }
 </style>
+<style>
+  /* Fullscreen (the FULLSCREEN button, F, or the browser's own, F11): the
+     game alone, as big as the screen takes. */
+  body.fs { background: #000; }
+  body.fs header, body.fs footer { display: none; }
+  body.fs:not(.touch) main, body.fs.notouch main { padding: 0; }
+  body.fs canvas { width: 100%; height: 100%; max-width: none; max-height: none; aspect-ratio: auto; border: none; background: #000; }
+  /* The touch buttons put away (CONTROLS in the header, or the pill at the
+     top in fullscreen; and by themselves once a controller or the keys are
+     used): the game takes their room. */
+  #touch.off .tb { display: none; }
+  body.touch.notouch main { padding: 0 0 6px; }
+  .tt { display: none; position: fixed; pointer-events: auto; left: 50%; transform: translateX(-50%);
+        top: max(6px, env(safe-area-inset-top, 0px)); padding: 5px 12px; border-radius: 14px;
+        background: rgba(11, 18, 64, 0.55); border: 1px solid rgba(57, 224, 255, 0.55); color: var(--text);
+        font: 600 11px var(--font-body); letter-spacing: 1px; user-select: none; -webkit-user-select: none; touch-action: none; }
+  body.fs .tt { display: block; }
+  #touch.off .tt { opacity: 0.6; }
+</style>
 </head>
 <body>
 <header>
@@ -71,6 +90,7 @@
   <span class="sub">Build a city that runs on sun and wind. No cars: people walk, bike and ride trams. A co-op city builder (an early prototype, working title) for the <a href="../console/">SWARMFALL console</a>.</span>
   <span class="spacer"></span>
   <button id="sound" type="button" aria-pressed="true">SOUND: ON</button>
+  <button id="touchBtn" type="button" aria-pressed="true" hidden>CONTROLS: ON</button>
   <button id="full" type="button">FULLSCREEN</button>
 </header>
 <main><canvas id="screen" width="800" height="480" aria-label="SUNWARD game screen"></canvas></main>
@@ -82,6 +102,7 @@
   <div id="err"></div>
 </footer>
 <div id="touch" hidden>
+  <div class="tt" id="touchPill">HIDE CONTROLS</div>
   <div class="tb" id="tU" data-b="UP">▲</div>
   <div class="tb" id="tD" data-b="DOWN">▼</div>
   <div class="tb" id="tL" data-b="LEFT">◀</div>
@@ -321,6 +342,63 @@
       err.textContent = 'The game could not start: ' + e;
     }
   })();
+})();
+</script>
+<script>
+// The touch buttons can be put away (CONTROLS in the header; in fullscreen,
+// the pill at the top), and go by themselves once a controller or the keys
+// are used. Fullscreen (the button, F, or the browser's own, F11) shows
+// the game alone.
+(() => {
+  'use strict';
+  const KEY = 'sunward.touch';
+  const touch = document.getElementById('touch');
+  const btn = document.getElementById('touchBtn');
+  const pill = document.getElementById('touchPill');
+  const get = () => { try { return localStorage.getItem(KEY); } catch (_) { return null; } };
+  const set = v => { try { localStorage.setItem(KEY, v); } catch (_) {} };
+  let on = get() !== '0';
+  function show() {
+    const mode = !touch.hidden;
+    btn.hidden = !mode;
+    if (!on) {
+      // (A button held as they go: let go of it.)
+      for (const el of touch.querySelectorAll('.tb.on')) el.dispatchEvent(new Event('pointercancel'));
+    }
+    touch.classList.toggle('off', !on);
+    document.body.classList.toggle('notouch', !on);
+    btn.textContent = 'CONTROLS: ' + (on ? 'ON' : 'OFF');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    pill.textContent = on ? 'HIDE CONTROLS' : 'SHOW CONTROLS';
+  }
+  const flip = e => { e.preventDefault(); on = !on; set(on ? '1' : '0'); show(); e.currentTarget.blur(); };
+  btn.addEventListener('click', flip);
+  pill.addEventListener('click', flip);
+  // Shown on a touch screen (the page's own doing): this follows.
+  new MutationObserver(show).observe(touch, { attributes: true, attributeFilter: ['hidden'] });
+  // A controller or the keys used: put away (until CONTROLS brings them
+  // back; that's kept, this isn't).
+  const away = () => { if (!touch.hidden && on) { on = false; show(); } };
+  addEventListener('keydown', e => { if (!e.repeat && e.key !== 'Tab') away(); });
+  setInterval(() => {
+    if (touch.hidden || !on) return;
+    for (const p of (navigator.getGamepads ? navigator.getGamepads() : [])) {
+      if (p && (p.buttons.some(b => b && b.pressed) || p.axes.some(a => Math.abs(a) > 0.5))) { away(); return; }
+    }
+  }, 200);
+  show();
+  // Fullscreen, however it came: the game alone.
+  const full = () => !!document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches
+    || (Math.abs(innerHeight - screen.height) < 3 && Math.abs(innerWidth - screen.width) < 3);
+  const fit = () => document.body.classList.toggle('fs', full());
+  addEventListener('resize', fit);
+  document.addEventListener('fullscreenchange', fit);
+  fit();
+  addEventListener('keydown', e => {
+    if (e.code !== 'KeyF' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  });
 })();
 </script>
 </body>
